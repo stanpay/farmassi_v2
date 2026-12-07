@@ -1,4 +1,5 @@
 import type { Farm, Product } from '../types/models'
+import { isDevAuthBypass } from './devAuthBypass'
 
 /** 데모 세션·상품 fixture 에 쓰는 내부 farm id (URL 에는 안 씀). */
 export const DEMO_ORDER_CREATE_FARM_ID = '1efdc56d-97a1-4b68-9978-adfcbc4616fb'
@@ -8,14 +9,24 @@ export const DEMO_ORDER_CREATE_PATH = '/demo'
 
 const DEMO_TS = '2026-01-01T00:00:00.000Z'
 
-/** 프론트에 데모 토큰이 있을 때만 가드·레이아웃을 연다. */
+/**
+ * 배포: `VITE_ORDER_CREATE_DEMO_TOKEN` 있을 때만 `/demo` 활성.
+ * 로컬(`npm run dev`): 토큰 없이도 `/demo` 를 연다.
+ */
 export function isOrderCreateDemoConfigured(): boolean {
+  if (import.meta.env.DEV) return true
   return Boolean(import.meta.env.VITE_ORDER_CREATE_DEMO_TOKEN?.trim())
 }
 
-export function isDemoOrderCreatePath(pathname: string): boolean {
+/** `/demo` 및 하위 농가 어드민 데모 경로. */
+export function isDemoFarmPath(pathname: string): boolean {
   const path = pathname.replace(/\/+$/, '') || '/'
-  return path === DEMO_ORDER_CREATE_PATH
+  return path === DEMO_ORDER_CREATE_PATH || path.startsWith(`${DEMO_ORDER_CREATE_PATH}/`)
+}
+
+/** @deprecated isDemoFarmPath 사용 */
+export function isDemoOrderCreatePath(pathname: string): boolean {
+  return isDemoFarmPath(pathname)
 }
 
 /** 예전 긴 admin 농가 URL → /demo 로 보낸다. */
@@ -27,11 +38,11 @@ export function isLegacyDemoOrderCreatePath(farmId: string, pathname: string): b
   )
 }
 
-/** 토큰이 있고 지금 URL이 공개 데모일 때. */
+/** 지금 URL이 공개 농가 데모일 때 (로컬은 토큰 없이도 true). */
 export function isOrderCreateDemoMode(pathname?: string): boolean {
   if (!isOrderCreateDemoConfigured()) return false
   const path = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '')
-  return isDemoOrderCreatePath(path)
+  return isDemoFarmPath(path)
 }
 
 export function orderCreateDemoToken(): string | null {
@@ -39,16 +50,29 @@ export function orderCreateDemoToken(): string | null {
   return token || null
 }
 
+/**
+ * parse/match/epost/juso 를 Vite `/__dev/*` 프록시로 보낼지.
+ * 로컬 데모에 서버 토큰이 없으면 프록시, 있으면 실서버 RPC.
+ */
+export function shouldUseViteOrderDevProxy(): boolean {
+  if (!import.meta.env.DEV) return false
+  if (isOrderCreateDemoMode()) return !orderCreateDemoToken()
+  return isDevAuthBypass()
+}
+
+/** 공개 스토어 데모 경로 (농가 어드민 셸 밖). */
+export const DEMO_STORE_PATH = '/demo/store'
+
 export const DEMO_FARM: Farm = {
   id: DEMO_ORDER_CREATE_FARM_ID,
-  slug: 'demo',
-  name: '데모',
+  slug: 'haetsal',
+  name: '햇살과원',
   owner_user_id: '00000000-0000-4000-8000-0000000000de',
-  location: null,
-  product_summary: '포도',
-  description: null,
+  location: '경기 이천',
+  product_summary: '캠벨·샤인머스켓 포도',
+  description: '데모용 가상 농가입니다. 장바구니까지 체험할 수 있고, 실제 주문·결제는 되지 않습니다.',
   kakao_channel_url: null,
-  phone: null,
+  phone: '031-000-0000',
   mobile_phone: null,
   address: null,
   address_zonecode: null,
@@ -89,18 +113,21 @@ function demoProduct(partial: Pick<Product, 'id' | 'name' | 'price' | 'sort_orde
   }
 }
 
-/** placeholder 메시지(포도 5kg 등)와 맞출 판매중 카탈로그. */
+/**
+ * DB 상품을 못 읽을 때 쓰는 폴백 카탈로그.
+ * 데모 스토어는 가능하면 `DEMO_FARM.id` 의 실상품을 먼저 읽고, 비면 이 목록을 쓴다.
+ */
 export const DEMO_PRODUCTS: Product[] = [
   demoProduct({
-    id: 'demo-product-grape-5kg',
-    name: '포도 5kg',
-    price: 35000,
+    id: 'demo-product-seedless-3kg',
+    name: '씨없는 포도 3kg',
+    price: 40000,
     sort_order: 1,
   }),
   demoProduct({
-    id: 'demo-product-grape-3kg',
-    name: '포도 3kg',
-    price: 25000,
+    id: 'demo-product-seedless-5kg',
+    name: '씨없는 포도 5kg',
+    price: 55000,
     sort_order: 2,
   }),
 ]

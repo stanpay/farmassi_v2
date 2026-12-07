@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { Header } from '../../components/layout/Header'
 import { SiteFooter } from '../../components/layout/SiteFooter'
 import { useLoginSheet } from '../../components/auth/LoginSheet'
@@ -20,12 +20,20 @@ import {
   type TodayQty,
 } from '../../lib/qtyLimits'
 import { useAuth } from '../../lib/auth'
+import {
+  DEMO_FARM,
+  DEMO_ORDER_CREATE_PATH,
+  DEMO_PRODUCTS,
+  isOrderCreateDemoConfigured,
+} from '../../lib/demoOrderCreate'
 import { kakaoPixelTrack } from '../../lib/kakaoPixel'
 import { supabase } from '../../lib/supabase'
 import { isProductOrderable, type Farm, type Product } from '../../types/models'
 
-export function FarmStore() {
-  const { farmSlug = '' } = useParams()
+export function FarmStore({ forceDemo = false }: { forceDemo?: boolean } = {}) {
+  const { farmSlug: paramSlug = '' } = useParams()
+  const demoMode = forceDemo || (paramSlug === DEMO_FARM.slug && isOrderCreateDemoConfigured())
+  const farmSlug = demoMode ? DEMO_FARM.slug : paramSlug
   const navigate = useNavigate()
   const { user, isAdmin } = useAuth()
   const { openLogin } = useLoginSheet()
@@ -34,11 +42,26 @@ export function FarmStore() {
   const [cart, setCartState] = useState<CartItem[]>([])
   const [todayQty, setTodayQty] = useState<TodayQty>(emptyTodayQty())
   const [volumeDialogOpen, setVolumeDialogOpen] = useState(false)
+  const [demoCheckoutOpen, setDemoCheckoutOpen] = useState(false)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     setCartState(getCart(farmSlug))
     async function load() {
+      if (demoMode) {
+        setFarm(DEMO_FARM)
+        // 상품 관리(ProductManager)와 같은 farm_id 목록을 쓴다. 비면 fixture.
+        const { data: productRows } = await supabase
+          .from('products')
+          .select('*')
+          .eq('farm_id', DEMO_FARM.id)
+          .order('sort_order')
+        const fromDb = ((productRows as Product[]) ?? []).filter(isProductOrderable)
+        setProducts(fromDb.length > 0 ? fromDb : DEMO_PRODUCTS.filter(isProductOrderable))
+        setTodayQty(emptyTodayQty())
+        setLoading(false)
+        return
+      }
       // 비활성 농가도 화면은 열어 준다. 주문만 막는다(아래 orderingClosed).
       const { data: farmRow } = await supabase.from('farms').select('*').eq('slug', farmSlug).maybeSingle()
       if (!farmRow) {
@@ -62,7 +85,7 @@ export function FarmStore() {
       setLoading(false)
     }
     void load()
-  }, [farmSlug])
+  }, [farmSlug, demoMode])
 
   // 비활성 농가만 담기·주문을 막는다. 배송 일시정지 중에도 주문은 받는다 —
   // 예상 배송일이 정지 이후로 미뤄져 표시될 뿐이다.
@@ -94,6 +117,10 @@ export function FarmStore() {
 
   function goCheckout() {
     kakaoPixelTrack('cta_order_store')
+    if (demoMode) {
+      setDemoCheckoutOpen(true)
+      return
+    }
     const path = `/farm/${farmSlug}/checkout`
     if (user) navigate(path)
     else openLogin({ next: path })
@@ -119,28 +146,43 @@ export function FarmStore() {
           subtitle={farmDisplayLocation(farm, BRAND_SUB)}
           copyableSubtitle={Boolean(farm.address?.trim())}
           showBack
-          backTo={`/farm/${farmSlug}/landingpage`}
+          backTo={demoMode ? `${DEMO_ORDER_CREATE_PATH}/delivery` : `/farm/${farmSlug}/landingpage`}
           rightElement={
             <div className="flex items-center gap-3">
-              {isAdmin && (
+              {demoMode ? (
+                <Link
+                  to={`${DEMO_ORDER_CREATE_PATH}/delivery`}
+                  className="text-sm font-medium text-primary"
+                >
+                  농가 관리 데모
+                </Link>
+              ) : null}
+              {isAdmin && !demoMode ? (
                 <Link to="/admin/farms" className="text-sm font-medium text-muted hover:text-gray-900">
                   관리자 페이지
                 </Link>
-              )}
-              <button
-                type="button"
-                className="text-sm font-medium text-primary"
-                onClick={() => {
-                  if (user) navigate('/me/orders')
-                  else openLogin({ next: '/me/orders' })
-                }}
-              >
-                내 주문
-              </button>
+              ) : null}
+              {!demoMode ? (
+                <button
+                  type="button"
+                  className="text-sm font-medium text-primary"
+                  onClick={() => {
+                    if (user) navigate('/me/orders')
+                    else openLogin({ next: '/me/orders' })
+                  }}
+                >
+                  내 주문
+                </button>
+              ) : null}
             </div>
           }
         />
         <div className="flex-1 px-4 py-4 md:px-6 max-w-5xl mx-auto w-full space-y-4">
+          {demoMode ? (
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              소비자용 스토어 데모입니다. 상품을 담아 볼 수 있고, 결제·실주문은 진행되지 않습니다.
+            </p>
+          ) : null}
           {hasInquiry ? (
             <FarmInquiryButtons
               kakaoChannelUrl={farm.kakao_channel_url}
@@ -213,8 +255,28 @@ export function FarmStore() {
           goCheckout()
         }}
       />
+      <ConfirmDialog
+        open={demoCheckoutOpen}
+        title="데모 스토어"
+        description="데모에서는 결제·주문 접수까지 가지 않습니다. 농가 관리 화면에서 송장·주문 흐름을 이어서 볼 수 있습니다."
+        confirmLabel="농가 관리 데모로"
+        cancelLabel="닫기"
+        onCancel={() => setDemoCheckoutOpen(false)}
+        onConfirm={() => {
+          setDemoCheckoutOpen(false)
+          navigate(`${DEMO_ORDER_CREATE_PATH}/delivery`)
+        }}
+      />
     </div>
   )
+}
+
+/** `/demo/store` — 공개 소비자 스토어 데모. */
+export function DemoFarmStorePage() {
+  if (!isOrderCreateDemoConfigured()) {
+    return <Navigate to="/" replace />
+  }
+  return <FarmStore forceDemo />
 }
 
 const BRAND_SUB = '농가 직송'

@@ -104,26 +104,26 @@ type TextRange = {
   onClick?: () => void
 }
 
-const PLACEHOLDER_MESSAGES = `오후 7:41 탁이네 농원 사장님 서울시 노원구 노원로 22길 71 건영3차아파트 302동 506호 01744 김민수
-오후 7:41 탁이네 농원 사장님 이하늘
+const PLACEHOLDER_MESSAGES = `오후 7:41 햇살과원 사장님 서울시 노원구 노원로 22길 71 건영3차아파트 302동 506호 01744 김민수
+오후 7:41 햇살과원 사장님 이하늘
 010~2345~6789
 인천 서구 용해로20
 힐스테이트 검단포레스트APT
 104동 2504호
-오후 7:43 탁이네 농원 사장님 서울 강서구 강서로 532, 103동 801호(가양동 동신아파트)
+오후 7:43 햇살과원 사장님 서울 강서구 강서로 532, 103동 801호(가양동 동신아파트)
 박서연
 010 8765 4321
-포도 5kg 1개 월요일 28일 보내주세요
+씨없는 포도 3kg 1개 월요일 28일 보내주세요
 보내는사람-최지우
 010-5555-1212
-오후 7:43 탁이네 농원 사장님 서울 강서구 강서로 532, 103동 801호(가양동 동신아파트)
+오후 7:43 햇살과원 사장님 서울 강서구 강서로 532, 103동 801호(가양동 동신아파트)
 박서연
 010-8765-4321
-포도 5kg 1개 월요일 28일 보내주세요
+씨없는 포도 3kg 1개 월요일 28일 보내주세요
 보내는사람-최지우
 010-5555-1212
-오후 7:45 탁이네 농원 사장님 노윈구3키로2박스    인천3킨로 한박스    강서구  포도  5키로하나
-오후 7:48 탁이네 농원 사장님 노윈구010   3456  7890전화번호`
+오후 7:45 햇살과원 사장님 노윈구3키로2박스    인천3킨로 한박스    강서구  포도  3키로하나
+오후 7:48 햇살과원 사장님 노윈구010   3456  7890전화번호`
 
 const FIELD_META: Record<FieldKey, { label: string; className: string }> = {
   recipientName: { label: '수령인', className: 'bg-sky-200 text-sky-950' },
@@ -1112,11 +1112,6 @@ export function FarmOrderCreate() {
   useEffect(() => {
     let cancelled = false
     void (async () => {
-      if (demoMode) {
-        setProducts(DEMO_PRODUCTS.filter(isProductOrderable))
-        setProductsLoaded(true)
-        return
-      }
       const { data } = await supabase
         .from('products')
         .select('*')
@@ -1124,7 +1119,10 @@ export function FarmOrderCreate() {
         .order('sort_order')
       if (cancelled) return
       const rows = ((data as Product[]) ?? []).filter(isProductOrderable)
-      setProducts(rows.length > 0 ? rows : [])
+      // 데모는 상품 관리와 같은 DB 목록을 우선하고, 비면 fixture.
+      setProducts(
+        rows.length > 0 ? rows : demoMode ? DEMO_PRODUCTS.filter(isProductOrderable) : [],
+      )
       setProductsLoaded(true)
     })()
     return () => {
@@ -1308,13 +1306,13 @@ export function FarmOrderCreate() {
         title="직접 추가하기"
         subtitle={demoMode ? undefined : farm.name}
         showBack
-        backTo={demoMode ? '/' : `${basePath}/orders`}
+        backTo={`${basePath}/orders`}
       />
       <div className="px-4 py-4 md:px-6 max-w-5xl mx-auto space-y-4">
         {demoMode ? (
           <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            데모 화면입니다. 변환·주소 확인까지 체험할 수 있고, 저장한 주문은 이 브라우저에만
-            잠시 남습니다.
+            데모: 카톡 주문 메시지를 카드로 변환해 볼 수 있습니다. 저장분은 이 브라우저에만
+            남습니다.
           </p>
         ) : null}
         <Card className="space-y-3">
@@ -1453,13 +1451,7 @@ export function FarmOrderCreate() {
           <Button
             type="button"
             variant="outline"
-            onClick={() => {
-              if (demoMode) {
-                navigate('/')
-                return
-              }
-              navigate(`${basePath}/orders`)
-            }}
+            onClick={() => navigate(`${basePath}/orders`)}
           >
             취소
           </Button>
@@ -1511,7 +1503,7 @@ export function FarmOrderCreate() {
                   setIgnoredSpans([])
                   setMessageText('')
                   setSaveNotice(
-                    `${savedCount}건을 이 브라우저에 데모 저장했습니다. 목록 화면은 로그인 후 이용할 수 있습니다.`,
+                    `${savedCount}건을 이 브라우저에 데모 저장했습니다. 주문·입금 메뉴에서 확인할 수 있습니다.`,
                   )
                   return
                 }

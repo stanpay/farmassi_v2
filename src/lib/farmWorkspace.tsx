@@ -6,6 +6,9 @@ import { farmNavItems } from '../config/farmNav'
 import type { Farm } from '../types/models'
 import { isAutoSmsNative, loadAutoSmsConfig, saveAutoSmsConfig } from './autoSms'
 import { parseAutoSmsStored } from './callbackRules'
+import { Store } from 'lucide-react'
+import { DEMO_FARM, DEMO_ORDER_CREATE_PATH, DEMO_STORE_PATH } from './demoOrderCreate'
+import { ensureDemoFarmWorkspaceSeed } from './demoFarmOrders'
 import { resolveFarmShareText } from './farmShareText'
 import { useAuth } from './auth'
 import { supabase } from './supabase'
@@ -61,21 +64,19 @@ export function AdminFarmLayout() {
   )
 }
 
-/** 공개 `/demo` — nav 없이 fixture 농가만 제공한다. */
-export function DemoOrderCreateLayout({
-  farm,
-  basePath,
-  children,
-}: {
-  farm: Farm
-  basePath: string
-  children: ReactNode
-}) {
+/** 공개 `/demo/*` — 농가 어드민 nav + fixture 농가. */
+export function DemoFarmLayout() {
+  useEffect(() => {
+    ensureDemoFarmWorkspaceSeed(DEMO_FARM.id)
+  }, [])
+
   return (
-    <FarmWorkspaceProvider farm={farm} basePath={basePath} isAdminView={false}>
-      <div className="min-h-dvh bg-surface">
-        <main className="mx-auto max-w-5xl pb-6">{children}</main>
-      </div>
+    <FarmWorkspaceProvider
+      farm={DEMO_FARM}
+      basePath={DEMO_ORDER_CREATE_PATH}
+      isAdminView={false}
+    >
+      <FarmShell />
     </FarmWorkspaceProvider>
   )
 }
@@ -129,14 +130,22 @@ function FarmWorkspaceProvider({
 
 function FarmShell() {
   const { farm, basePath, isAdminView } = useFarmWorkspace()
-  const navItems = isAdminView
+  const isDemo = basePath === DEMO_ORDER_CREATE_PATH
+  let navItems = isAdminView
     ? farmNavItems(basePath).filter((item) => !item.to.endsWith('/settings'))
     : farmNavItems(basePath)
+  // 데모는 `/demo` 가 송장으로 가므로 대시보드는 `/demo/home`. 스토어는 셸 밖 경로.
+  if (isDemo) {
+    navItems = [
+      ...navItems.map((item) => (item.end ? { ...item, to: `${basePath}/home` } : item)),
+      { to: DEMO_STORE_PATH, label: '스토어', icon: Store },
+    ]
+  }
 
   return (
     <AppShell
       navItems={navItems}
-      roleLabel={isAdminView ? `관리자 · ${farm.name}` : '농가'}
+      roleLabel={isDemo ? '데모 농가' : isAdminView ? `관리자 · ${farm.name}` : '농가'}
       settingsPath={isAdminView ? '/admin/none' : `${basePath}/settings`}
     >
       <Outlet />

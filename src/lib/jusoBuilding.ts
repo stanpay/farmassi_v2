@@ -1,5 +1,4 @@
-import { isOrderCreateDemoMode } from './demoOrderCreate'
-import { isDevAuthBypass } from './devAuthBypass'
+import { shouldUseViteOrderDevProxy } from './demoOrderCreate'
 import { invokeFunction } from './functions'
 
 /** 도로명주소 API 로 조회한 건물의 동·호 정보 (서버 `juso-building` 응답) */
@@ -118,10 +117,9 @@ export function fetchJusoBuilding(address: string, dong = ''): Promise<JusoBuild
   const key = buildingCacheKey(address, dong)
   const cached = buildingCache.get(key)
   if (cached) return cached
-  const request =
-    isDevAuthBypass() && !isOrderCreateDemoMode()
-      ? fetchJusoBuildingDev(address, dong)
-      : invokeFunction<JusoBuildingInfo>('juso-building', { address, dong })
+  const request = shouldUseViteOrderDevProxy()
+    ? fetchJusoBuildingDev(address, dong)
+    : invokeFunction<JusoBuildingInfo>('juso-building', { address, dong })
   buildingCache.set(key, request)
   request.catch(() => buildingCache.delete(key))
   return request

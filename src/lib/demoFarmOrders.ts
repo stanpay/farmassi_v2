@@ -226,3 +226,65 @@ export function updateDemoFarmOrderStatus(farmId: string, orderId: string, statu
 export function isDemoFarmOrderId(orderId: string) {
   return orderId.startsWith('demo-')
 }
+
+/**
+ * 송장·입금·주문 탭이 비지 않도록 샘플을 한 번 넣는다.
+ * 이미 demo 주문이 있으면 건드리지 않는다.
+ */
+export function ensureDemoFarmWorkspaceSeed(farmId: string) {
+  if (typeof sessionStorage === 'undefined') return
+  if (loadDemoFarmOrders(farmId).length > 0) return
+
+  appendDemoFarmOrders(farmId, [
+    {
+      id: 'seed-paid-1',
+      recipientName: '김민수',
+      phone: '010-2345-6789',
+      address: '서울 노원구 노원로22길 71',
+      addressDetail: '건영3차아파트 302동 506호',
+      zonecode: '01744',
+      product: '씨없는 포도 3kg',
+      productId: 'demo-product-seedless-3kg',
+      quantity: 1,
+      senderName: '햇살과원',
+      senderPhone: '010-1111-0000',
+      depositorName: '김민수',
+      memo: '',
+      unitPrice: 40000,
+    },
+    {
+      id: 'seed-paid-2',
+      recipientName: '박서연',
+      phone: '010-8765-4321',
+      address: '서울 강서구 강서로 532',
+      addressDetail: '103동 801호',
+      zonecode: '07560',
+      product: '씨없는 포도 3kg',
+      productId: 'demo-product-seedless-3kg',
+      quantity: 1,
+      senderName: '최지우',
+      senderPhone: '010-5555-1212',
+      depositorName: '최지우',
+      memo: '월요일 출고',
+      unitPrice: 40000,
+    },
+    {
+      id: 'seed-pending-1',
+      recipientName: '이하늘',
+      phone: '010-3456-7890',
+      address: '인천 서구 용해로 20',
+      addressDetail: '힐스테이트 검단포레스트 104동 2504호',
+      zonecode: '22769',
+      product: '씨없는 포도 5kg',
+      productId: 'demo-product-seedless-5kg',
+      quantity: 1,
+      senderName: '이하늘',
+      senderPhone: '010-3456-7890',
+      depositorName: '이하늘',
+      memo: '',
+      unitPrice: 55000,
+    },
+  ])
+  updateDemoFarmOrderStatus(farmId, 'demo-seed-paid-1', 'paid')
+  updateDemoFarmOrderStatus(farmId, 'demo-seed-paid-2', 'paid')
+}

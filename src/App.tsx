@@ -6,17 +6,18 @@ import { NativeShareListener } from './components/shared/NativeShareListener'
 import { RedirectToFarmWorkspace, RequireAdmin, RequireAuth, RequireFarmWorkspace } from './components/auth/Guards'
 import { LoginSheetProvider } from './components/auth/LoginSheet'
 import { ProfileCompletionProvider } from './components/auth/ProfileCompletionProvider'
-import { DemoOrderCreatePage } from './pages/DemoOrderCreate'
+import { DemoFarmGate } from './pages/DemoFarm'
 import { Landing } from './pages/Landing'
 import {
   DEMO_ORDER_CREATE_FARM_ID,
   DEMO_ORDER_CREATE_PATH,
+  DEMO_STORE_PATH,
 } from './lib/demoOrderCreate'
 import { AccountCopyPage, LegacyAccountCopyRedirect } from './pages/AccountCopyPage'
 import { Login } from './pages/auth/Login'
 import { AuthCallback } from './pages/auth/AuthCallback'
 import { AdminLogin } from './pages/auth/AdminLogin'
-import { FarmStore } from './pages/order/FarmStore'
+import { DemoFarmStorePage, FarmStore } from './pages/order/FarmStore'
 import { FarmLanding } from './pages/order/FarmLanding'
 import { Checkout } from './pages/order/Checkout'
 import { OrderComplete } from './pages/order/OrderComplete'
@@ -62,10 +63,24 @@ export default function App() {
         <ApiErrorNotice />
         <Routes>
         <Route path="/" element={<Landing />} />
-        <Route path={DEMO_ORDER_CREATE_PATH} element={<DemoOrderCreatePage />} />
+        <Route path={DEMO_STORE_PATH} element={<DemoFarmStorePage />} />
+        <Route path={DEMO_ORDER_CREATE_PATH} element={<DemoFarmGate />}>
+          <Route index element={<Navigate to="delivery" replace />} />
+          <Route path="home" element={<FarmDashboard />} />
+          <Route path="delivery" element={<FarmDelivery />} />
+          <Route path="delivery/history" element={<FarmShippingHistory />} />
+          <Route path="orders" element={<FarmOrders />} />
+          <Route path="orders/new" element={<FarmOrderCreate />} />
+          <Route path="products" element={<FarmProducts />} />
+          <Route path="customers" element={<FarmCustomers />} />
+          <Route path="deposits" element={<FarmDeposits />} />
+          <Route path="deposits/ledger" element={<FarmDepositLedger />} />
+          <Route path="auto-sms" element={<FarmAutoSms />} />
+          <Route path="settings" element={<FarmSettings />} />
+        </Route>
         <Route
           path={`/admin/farms/${DEMO_ORDER_CREATE_FARM_ID}/orders/new`}
-          element={<Navigate to={DEMO_ORDER_CREATE_PATH} replace />}
+          element={<Navigate to={`${DEMO_ORDER_CREATE_PATH}/orders/new`} replace />}
         />
         <Route path="/a" element={<LegacyAccountCopyRedirect />} />
         <Route path="/login" element={<Login />} />

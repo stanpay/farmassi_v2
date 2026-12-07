@@ -1,5 +1,4 @@
-import { isOrderCreateDemoMode } from './demoOrderCreate'
-import { isDevAuthBypass } from './devAuthBypass'
+import { shouldUseViteOrderDevProxy } from './demoOrderCreate'
 import { invokeFunction } from './functions'
 
 export type EpostAddressResult = {
@@ -163,9 +162,8 @@ export async function searchEpostAddresses(
   query: string,
   options?: { countPerPage?: number; currentPage?: number },
 ): Promise<EpostAddressResult[]> {
-  // 원격 API 가 죽어 있는 로컬 bypass 환경에서는 Vite 프록시를 탄다.
-  // 배포 데모(orders/new)는 서버 RPC + 데모 토큰.
-  if (isDevAuthBypass() && !isOrderCreateDemoMode()) {
+  // 로컬(토큰 없는 데모·bypass)은 Vite 프록시, 배포 데모는 서버 RPC.
+  if (shouldUseViteOrderDevProxy()) {
     return searchEpostAddressesDev(query, options)
   }
   const data = await invokeFunction<{ results?: EpostAddressResult[] }>('epost-address', {

@@ -10,6 +10,8 @@ export const BRAND = {
   companyAddress: '제주특별자치도 제주시 동문로9길 13-1, 2층 스테이블 퓨전',
   businessNumber: '658-36-01689',
   contactEmail: 'contact@stan.ai.kr',
+  /** IR·문의용. 데모 CTA 등에 쓴다. */
+  contactPhone: '010-8767-5708',
   tagline: '농가 직송 신선 농산물',
   siteUrl: SITE_URL,
 } as const

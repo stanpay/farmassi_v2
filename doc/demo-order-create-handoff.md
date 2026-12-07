@@ -16,11 +16,12 @@ API는 `deploy/me.lkim.farmassi-api.plist` 기준으로
 https://www.farmassi.kr/demo
 ```
 
+→ 기본 진입 **송장** (`/demo/delivery`). 하단·사이드 네비로 주문·입금·고객 등 농가 어드민 화면을 둘러볼 수 있습니다.  
 (`https://farmassi.kr/demo` 동일.)  
-예전 긴 `/admin/farms/<uuid>/orders/new` 주소는 `/demo` 로 리다이렉트됩니다.  
+예전 긴 `/admin/farms/<uuid>/orders/new` 는 `/demo/orders/new` 로 리다이렉트됩니다.  
 백엔드 API는 계속 `https://api.shop.lkim.me` 입니다.
 
-로그인·농가 설정 없이 「카드로 변환」·주소 확인까지 체험합니다.  
+로그인 없이 더미 데이터로 둘러보기용입니다. 주문 메시지 변환 RPC만 데모 토큰이 필요합니다.  
 주문 저장은 DB가 아니라 브라우저 `sessionStorage` 만 사용합니다.
 
 ## 왜 토큰이 필요한가
