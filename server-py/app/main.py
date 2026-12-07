@@ -25,6 +25,12 @@ from . import chatbot, db
 from .shared import delivery_tracker
 from .shared.shipping_tracking import handle_webhook as handle_delivery_webhook
 from .config import config
+from .demo_order_auth import (
+    DEMO_ALLOWED_RPCS,
+    check_demo_rate_limit,
+    client_ip,
+    is_demo_bearer,
+)
 from .jwt_session import sign, verify
 from .functions import FUNCTIONS, FnCtx
 from .kakao import app_handoff_html, callback_url, is_app_callback_url, start_url
@@ -241,14 +247,32 @@ async def rpc(name: str, request: Request, uid: str | None = Depends(user_id)):
     if handler is None:
         return JSONResponse({"error": f"없는 함수: {name}"}, status_code=404)
 
-    body = await request.json() if await request.body() else {}
-    # 크론은 시크릿 헤더로 들어온다. 로그인 없이 실행할 수 있는 유일한 경로.
+    raw = await request.body()
+    body = json.loads(raw) if raw else {}
+    # 크론은 시크릿 헤더로 들어온다. 로그인 없이 실행할 수 있는 유일한 경로(데모 토큰 제외).
     cron_secret = os.environ.get("CRON_SECRET")
     if cron_secret and request.headers.get("x-cron-secret") == cron_secret:
         body["__byCron"] = True
 
+    demo_caller = False
+    if uid is None:
+        header = request.headers.get("authorization", "")
+        bearer = header[7:] if header.startswith("Bearer ") else ""
+        if is_demo_bearer(bearer):
+            if name not in DEMO_ALLOWED_RPCS:
+                return JSONResponse(
+                    {"error": "데모로 사용할 수 없는 API입니다."},
+                    status_code=403,
+                )
+            limited = check_demo_rate_limit(name, client_ip(request))
+            if limited:
+                return JSONResponse({"error": limited}, status_code=429)
+            demo_caller = True
+
     async with db.with_admin() as conn:
-        result = await handler(FnCtx(user_id=uid, body=body, admin=conn))
+        result = await handler(
+            FnCtx(user_id=uid, body=body, admin=conn, demo_caller=demo_caller)
+        )
     return JSONResponse(result.body, status_code=result.status)
 
 

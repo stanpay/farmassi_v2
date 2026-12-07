@@ -47,6 +47,9 @@
 
 - `ANTHROPIC_API_KEY` — Anthropic API 키 (루트 `.env` 또는 `server/.env`)
 - 모델 ID: `claude-sonnet-5-5` (콘솔 Models 목록에 있는 id 를 써야 함. 없는 id 는 HTTP 404)
+- 공개 데모: `ORDER_CREATE_DEMO_TOKEN`(서버) + `VITE_ORDER_CREATE_DEMO_TOKEN`(프론트, 동일 값).
+  로그인 대신 Bearer 로 허용되며 IP당 `ORDER_CREATE_DEMO_LIMIT_PARSE`(기본 10/시간) 한도.
+  자세한 표는 README「주문 추가 공개 데모」.
 
 ## 관련 파일
 

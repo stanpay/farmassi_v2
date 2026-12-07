@@ -18,6 +18,8 @@ import {
 } from '../../lib/epostAddress'
 import { formatPrice } from '../../lib/format'
 import { checkAddressDetail } from '../../lib/jusoBuilding'
+import { appendDemoFarmOrders } from '../../lib/demoFarmOrders'
+import { DEMO_PRODUCTS, isOrderCreateDemoMode } from '../../lib/demoOrderCreate'
 import { useFarmWorkspace } from '../../lib/farmWorkspace'
 import {
   appendAndDownloadDraftSourceDiffCsv,
@@ -1080,6 +1082,7 @@ export function FarmOrderCreate() {
   const { farm, basePath } = useFarmWorkspace()
   const navigate = useNavigate()
   const location = useLocation()
+  const demoMode = isOrderCreateDemoMode(farm.id, location.pathname)
   const [messageText, setMessageText] = useState('')
   const [drafts, setDrafts] = useState<DraftOrder[]>([])
   const [parsedSource, setParsedSource] = useState('')
@@ -1090,6 +1093,7 @@ export function FarmOrderCreate() {
   const [parseError, setParseError] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [saveNotice, setSaveNotice] = useState('')
   const [products, setProducts] = useState<Product[]>([])
   const [productsLoaded, setProductsLoaded] = useState(false)
 
@@ -1108,19 +1112,25 @@ export function FarmOrderCreate() {
   useEffect(() => {
     let cancelled = false
     void (async () => {
+      if (demoMode) {
+        setProducts(DEMO_PRODUCTS.filter(isProductOrderable))
+        setProductsLoaded(true)
+        return
+      }
       const { data } = await supabase
         .from('products')
         .select('*')
         .eq('farm_id', farm.id)
         .order('sort_order')
       if (cancelled) return
-      setProducts(((data as Product[]) ?? []).filter(isProductOrderable))
+      const rows = ((data as Product[]) ?? []).filter(isProductOrderable)
+      setProducts(rows.length > 0 ? rows : [])
       setProductsLoaded(true)
     })()
     return () => {
       cancelled = true
     }
-  }, [farm.id])
+  }, [farm.id, demoMode])
 
   const orderableProducts = useMemo(() => products.filter(isProductOrderable), [products])
 
@@ -1294,8 +1304,19 @@ export function FarmOrderCreate() {
 
   return (
     <>
-      <Header title="직접 추가하기" subtitle={farm.name} showBack backTo={`${basePath}/orders`} />
+      <Header
+        title="직접 추가하기"
+        subtitle={farm.name}
+        showBack
+        backTo={demoMode ? '/' : `${basePath}/orders`}
+      />
       <div className="px-4 py-4 md:px-6 max-w-5xl mx-auto space-y-4">
+        {demoMode ? (
+          <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            데모 화면입니다. 변환·주소 확인까지 체험할 수 있고, 저장한 주문은 이 브라우저에만
+            잠시 남습니다.
+          </p>
+        ) : null}
         <Card className="space-y-3">
           <div>
             <h2 className="text-sm font-semibold text-gray-900">주문 메시지 일괄 입력</h2>
@@ -1425,8 +1446,21 @@ export function FarmOrderCreate() {
         {saveError ? (
           <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{saveError}</p>
         ) : null}
+        {saveNotice ? (
+          <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{saveNotice}</p>
+        ) : null}
         <div className="flex gap-2 justify-end pb-4">
-          <Button type="button" variant="outline" onClick={() => navigate(`${basePath}/orders`)}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              if (demoMode) {
+                navigate('/')
+                return
+              }
+              navigate(`${basePath}/orders`)
+            }}
+          >
             취소
           </Button>
           <Button
@@ -1449,7 +1483,38 @@ export function FarmOrderCreate() {
               // 서버가 한 트랜잭션으로 넣는다. 실패하면 한 건도 안 들어가므로 카드를 그대로 두고 다시 누르면 된다.
               setSaving(true)
               setSaveError('')
+              setSaveNotice('')
               try {
+                if (demoMode) {
+                  const savedCount = drafts.length
+                  appendDemoFarmOrders(
+                    farm.id,
+                    drafts.map((draft) => ({
+                      id: draft.id,
+                      recipientName: draft.recipientName.trim(),
+                      phone: draft.phone.trim(),
+                      address: draft.address.trim(),
+                      addressDetail: draft.addressDetail.trim(),
+                      zonecode: draft.zonecode.trim(),
+                      product: draft.product.trim(),
+                      productId: draft.productId,
+                      quantity: draft.quantity,
+                      senderName: draft.senderName.trim(),
+                      senderPhone: draft.senderPhone.trim(),
+                      depositorName: resolveDepositorName(draft),
+                      memo: draft.memo.trim(),
+                      unitPrice: draft.unitPrice,
+                    })),
+                  )
+                  setDrafts([])
+                  setParsedSource('')
+                  setIgnoredSpans([])
+                  setMessageText('')
+                  setSaveNotice(
+                    `${savedCount}건을 이 브라우저에 데모 저장했습니다. 목록 화면은 로그인 후 이용할 수 있습니다.`,
+                  )
+                  return
+                }
                 await invokeFunction<{ orders: Array<{ id: string; orderNo: string }> }>(
                   'create-farm-orders',
                   {

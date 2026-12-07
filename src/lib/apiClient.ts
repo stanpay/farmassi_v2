@@ -6,6 +6,8 @@
  * 그 코드를 건드리지 않기 위해 문법을 그대로 흉내낸다.
  */
 
+import { isOrderCreateDemoMode, orderCreateDemoToken } from './demoOrderCreate'
+
 const API = import.meta.env.VITE_API_URL ?? 'https://api.shop.lkim.me'
 const TOKEN_KEY = 'farmassi-token'
 
@@ -55,8 +57,13 @@ function announceFailure(message: string) {
   window.dispatchEvent(new CustomEvent(API_ERROR_EVENT, { detail: message }))
 }
 
+/** 로그인 JWT 우선. 데모 orders/new 에서만 공개 데모 토큰을 붙인다. */
+function authBearer(): string | null {
+  return getToken() || (isOrderCreateDemoMode() ? orderCreateDemoToken() : null)
+}
+
 async function request(path: string, body?: unknown, method = 'POST'): Promise<any> {
-  const token = getToken()
+  const token = authBearer()
   let response: Response
   try {
     response = await fetch(API + path, {

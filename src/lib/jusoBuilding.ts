@@ -1,3 +1,4 @@
+import { isOrderCreateDemoMode } from './demoOrderCreate'
 import { isDevAuthBypass } from './devAuthBypass'
 import { invokeFunction } from './functions'
 
@@ -117,9 +118,10 @@ export function fetchJusoBuilding(address: string, dong = ''): Promise<JusoBuild
   const key = buildingCacheKey(address, dong)
   const cached = buildingCache.get(key)
   if (cached) return cached
-  const request = isDevAuthBypass()
-    ? fetchJusoBuildingDev(address, dong)
-    : invokeFunction<JusoBuildingInfo>('juso-building', { address, dong })
+  const request =
+    isDevAuthBypass() && !isOrderCreateDemoMode()
+      ? fetchJusoBuildingDev(address, dong)
+      : invokeFunction<JusoBuildingInfo>('juso-building', { address, dong })
   buildingCache.set(key, request)
   request.catch(() => buildingCache.delete(key))
   return request

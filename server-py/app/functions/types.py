@@ -10,6 +10,8 @@ class FnCtx:
     body: dict
     #: RLS 를 우회하는 커넥션. Edge Function 이 service_role 로 돌던 것과 같다.
     admin: asyncpg.Connection
+    #: ORDER_CREATE_DEMO_TOKEN 으로 들어온 공개 데모 호출. 쓰기 RPC 에서는 무시한다.
+    demo_caller: bool = False
 
 
 @dataclass

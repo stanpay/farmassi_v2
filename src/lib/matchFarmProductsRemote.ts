@@ -1,3 +1,4 @@
+import { isOrderCreateDemoMode } from './demoOrderCreate'
 import { isDevAuthBypass } from './devAuthBypass'
 import { invokeFunction } from './functions'
 import type { Product } from '../types/models'
@@ -33,7 +34,7 @@ export async function matchFarmProductsRemote(
   if (queries.length === 0) return []
   if (catalog.length === 0) return queries.map(() => null)
 
-  if (isDevAuthBypass()) {
+  if (isDevAuthBypass() && !isOrderCreateDemoMode()) {
     return matchFarmProductsDev(queries, catalog)
   }
   const data = await invokeFunction<{ productIds?: Array<string | null> }>('match-farm-products', {

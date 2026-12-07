@@ -319,7 +319,7 @@ async def parse_order_messages_text(text: str) -> dict:
 
 
 async def parse_order_messages(ctx: FnCtx) -> FnResult:
-    if not ctx.user_id:
+    if not ctx.user_id and not ctx.demo_caller:
         return fail("로그인이 필요합니다.", 401)
     try:
         text = str((ctx.body or {}).get("text") or "")

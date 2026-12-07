@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Navigate, Outlet, useParams } from 'react-router-dom'
+import { Navigate, Outlet, useLocation, useParams } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
 import { PageSpinner } from '../components/ui/Feedback'
 import { farmNavItems } from '../config/farmNav'
 import type { Farm } from '../types/models'
 import { isAutoSmsNative, loadAutoSmsConfig, saveAutoSmsConfig } from './autoSms'
 import { parseAutoSmsStored } from './callbackRules'
+import { DEMO_FARM, isOrderCreateDemoMode } from './demoOrderCreate'
 import { resolveFarmShareText } from './farmShareText'
 import { useAuth } from './auth'
 import { supabase } from './supabase'
@@ -27,7 +28,9 @@ export function useFarmWorkspace() {
 
 export function AdminFarmLayout() {
   const { farmId = '' } = useParams()
-  const { isAdmin } = useAuth()
+  const location = useLocation()
+  const { isAdmin, user } = useAuth()
+  const demoOrderCreate = isOrderCreateDemoMode(farmId, location.pathname)
   const [farm, setFarm] = useState<Farm | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -36,6 +39,7 @@ export function AdminFarmLayout() {
     setLoading(true)
 
     // 로그인 우회여도 농가 데이터는 DB에서 읽는다. (더미 '초록빛 농장'으로 덮지 않음)
+    // 데모 orders/new 만 DB 실패 시 fixture 로 연다.
     supabase
       .from('farms')
       .select('*')
@@ -43,20 +47,27 @@ export function AdminFarmLayout() {
       .maybeSingle()
       .then(({ data }) => {
         if (cancelled) return
-        setFarm((data as Farm) ?? null)
+        const row = (data as Farm) ?? null
+        if (row) setFarm(row)
+        else if (demoOrderCreate) setFarm({ ...DEMO_FARM, id: farmId || DEMO_FARM.id })
+        else setFarm(null)
         setLoading(false)
       })
     return () => {
       cancelled = true
     }
-  }, [farmId])
+  }, [farmId, demoOrderCreate])
 
   if (loading) return <PageSpinner />
   if (!farm) return <Navigate to={isAdmin ? '/admin/farms' : '/'} replace />
 
   return (
-    <FarmWorkspaceProvider farm={farm} basePath={`/admin/farms/${farm.id}`} isAdminView={isAdmin}>
-      <FarmShell />
+    <FarmWorkspaceProvider
+      farm={farm}
+      basePath={`/admin/farms/${farm.id}`}
+      isAdminView={Boolean(isAdmin && user)}
+    >
+      {demoOrderCreate ? <DemoOrderCreateShell /> : <FarmShell />}
     </FarmWorkspaceProvider>
   )
 }
@@ -122,5 +133,16 @@ function FarmShell() {
     >
       <Outlet />
     </AppShell>
+  )
+}
+
+/** 데모 orders/new 전용 — 다른 농가 메뉴로 새지 않게 nav 없이 Outlet 만. */
+function DemoOrderCreateShell() {
+  return (
+    <div className="min-h-dvh bg-surface">
+      <main className="mx-auto max-w-5xl pb-6">
+        <Outlet />
+      </main>
+    </div>
   )
 }

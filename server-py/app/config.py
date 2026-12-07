@@ -59,6 +59,9 @@ class Config:
     def public_upload_base(self) -> str:
         return optional("PUBLIC_UPLOAD_BASE", "https://api.shop.lkim.me/files")
 
+    # 주문 추가 공개 데모 (orders/new). 값은 demo_order_auth 가 직접 읽는다.
+    # ORDER_CREATE_DEMO_TOKEN, ORDER_CREATE_DEMO_LIMIT_PARSE, ORDER_CREATE_DEMO_LIMIT_ADDRESS
+
 
 class _Kakao:
     @property

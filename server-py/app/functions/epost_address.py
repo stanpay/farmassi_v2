@@ -95,7 +95,7 @@ async def _search(query: str, count_per_page: int, current_page: int) -> list[di
 
 
 async def epost_address(ctx: FnCtx) -> FnResult:
-    if not ctx.user_id:
+    if not ctx.user_id and not ctx.demo_caller:
         return fail("로그인이 필요합니다.", 401)
     try:
         query = (ctx.body.get("query") or "").strip()
