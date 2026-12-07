@@ -6,7 +6,12 @@ import { NativeShareListener } from './components/shared/NativeShareListener'
 import { RedirectToFarmWorkspace, RequireAdmin, RequireAuth, RequireFarmWorkspace } from './components/auth/Guards'
 import { LoginSheetProvider } from './components/auth/LoginSheet'
 import { ProfileCompletionProvider } from './components/auth/ProfileCompletionProvider'
+import { DemoOrderCreatePage } from './pages/DemoOrderCreate'
 import { Landing } from './pages/Landing'
+import {
+  DEMO_ORDER_CREATE_FARM_ID,
+  DEMO_ORDER_CREATE_PATH,
+} from './lib/demoOrderCreate'
 import { AccountCopyPage, LegacyAccountCopyRedirect } from './pages/AccountCopyPage'
 import { Login } from './pages/auth/Login'
 import { AuthCallback } from './pages/auth/AuthCallback'
@@ -57,6 +62,11 @@ export default function App() {
         <ApiErrorNotice />
         <Routes>
         <Route path="/" element={<Landing />} />
+        <Route path={DEMO_ORDER_CREATE_PATH} element={<DemoOrderCreatePage />} />
+        <Route
+          path={`/admin/farms/${DEMO_ORDER_CREATE_FARM_ID}/orders/new`}
+          element={<Navigate to={DEMO_ORDER_CREATE_PATH} replace />}
+        />
         <Route path="/a" element={<LegacyAccountCopyRedirect />} />
         <Route path="/login" element={<Login />} />
         <Route path="/auth/callback" element={<AuthCallback />} />

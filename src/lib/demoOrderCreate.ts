@@ -1,7 +1,10 @@
 import type { Farm, Product } from '../types/models'
 
-/** 배포 데모로 공개하는 농가. 이 id 의 orders/new 만 로그인 없이 연다. */
+/** 데모 세션·상품 fixture 에 쓰는 내부 farm id (URL 에는 안 씀). */
 export const DEMO_ORDER_CREATE_FARM_ID = '1efdc56d-97a1-4b68-9978-adfcbc4616fb'
+
+/** 공개 데모 경로. */
+export const DEMO_ORDER_CREATE_PATH = '/demo'
 
 const DEMO_TS = '2026-01-01T00:00:00.000Z'
 
@@ -10,7 +13,13 @@ export function isOrderCreateDemoConfigured(): boolean {
   return Boolean(import.meta.env.VITE_ORDER_CREATE_DEMO_TOKEN?.trim())
 }
 
-export function isDemoOrderCreatePath(farmId: string, pathname: string): boolean {
+export function isDemoOrderCreatePath(pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, '') || '/'
+  return path === DEMO_ORDER_CREATE_PATH
+}
+
+/** 예전 긴 admin 농가 URL → /demo 로 보낸다. */
+export function isLegacyDemoOrderCreatePath(farmId: string, pathname: string): boolean {
   if (!farmId || farmId !== DEMO_ORDER_CREATE_FARM_ID) return false
   return (
     pathname === `/admin/farms/${DEMO_ORDER_CREATE_FARM_ID}/orders/new` ||
@@ -18,18 +27,11 @@ export function isDemoOrderCreatePath(farmId: string, pathname: string): boolean
   )
 }
 
-/** 토큰이 있고 지금 URL이 데모 주문 추가일 때. */
-export function isOrderCreateDemoMode(farmId?: string, pathname?: string): boolean {
+/** 토큰이 있고 지금 URL이 공개 데모일 때. */
+export function isOrderCreateDemoMode(pathname?: string): boolean {
   if (!isOrderCreateDemoConfigured()) return false
-  const id = farmId ?? pathnameFarmId()
   const path = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '')
-  return isDemoOrderCreatePath(id, path)
-}
-
-function pathnameFarmId(): string {
-  if (typeof window === 'undefined') return ''
-  const match = window.location.pathname.match(/\/farms\/([^/]+)\/orders\/new\/?$/)
-  return match?.[1] ?? ''
+  return isDemoOrderCreatePath(path)
 }
 
 export function orderCreateDemoToken(): string | null {
@@ -39,8 +41,8 @@ export function orderCreateDemoToken(): string | null {
 
 export const DEMO_FARM: Farm = {
   id: DEMO_ORDER_CREATE_FARM_ID,
-  slug: 'demo-order-create',
-  name: '탁이네 농원 (데모)',
+  slug: 'demo',
+  name: '데모',
   owner_user_id: '00000000-0000-4000-8000-0000000000de',
   location: null,
   product_summary: '포도',

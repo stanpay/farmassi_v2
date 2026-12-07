@@ -1,7 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { Navigate, useLocation, useParams } from 'react-router-dom'
 import { useAuth } from '../../lib/auth'
-import { isOrderCreateDemoMode } from '../../lib/demoOrderCreate'
 import { PageSpinner } from '../ui/Feedback'
 import { dismissPath, useLoginSheet } from './LoginSheet'
 
@@ -66,14 +65,12 @@ export function RequireFarmWorkspace({ children }: { children: ReactNode }) {
   const location = useLocation()
   const { openLogin } = useLoginSheet()
   const next = `${location.pathname}${location.search}`
-  const demoOrderCreate = isOrderCreateDemoMode(farmId, location.pathname)
 
   useEffect(() => {
-    if (demoOrderCreate || loading || user) return
+    if (loading || user) return
     openLogin({ next, dismissTo: '/' })
-  }, [demoOrderCreate, loading, user, next, openLogin])
+  }, [loading, user, next, openLogin])
 
-  if (demoOrderCreate) return children
   if (loading) return <PageSpinner />
   if (!user) return <div className="min-h-dvh bg-surface" />
   if (isAdmin) return children

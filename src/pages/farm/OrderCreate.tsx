@@ -1082,7 +1082,7 @@ export function FarmOrderCreate() {
   const { farm, basePath } = useFarmWorkspace()
   const navigate = useNavigate()
   const location = useLocation()
-  const demoMode = isOrderCreateDemoMode(farm.id, location.pathname)
+  const demoMode = isOrderCreateDemoMode(location.pathname)
   const [messageText, setMessageText] = useState('')
   const [drafts, setDrafts] = useState<DraftOrder[]>([])
   const [parsedSource, setParsedSource] = useState('')
@@ -1306,7 +1306,7 @@ export function FarmOrderCreate() {
     <>
       <Header
         title="직접 추가하기"
-        subtitle={farm.name}
+        subtitle={demoMode ? undefined : farm.name}
         showBack
         backTo={demoMode ? '/' : `${basePath}/orders`}
       />
