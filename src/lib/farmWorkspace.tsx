@@ -1,12 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Navigate, Outlet, useParams } from 'react-router-dom'
+import { Link, Navigate, Outlet, useLocation, useParams } from 'react-router-dom'
+import { PenLine, Store } from 'lucide-react'
 import { AppShell } from '../components/layout/AppShell'
 import { PageSpinner } from '../components/ui/Feedback'
 import { farmNavItems } from '../config/farmNav'
 import type { Farm } from '../types/models'
 import { isAutoSmsNative, loadAutoSmsConfig, saveAutoSmsConfig } from './autoSms'
 import { parseAutoSmsStored } from './callbackRules'
-import { Store } from 'lucide-react'
 import { DEMO_FARM, DEMO_ORDER_CREATE_PATH, DEMO_STORE_PATH } from './demoOrderCreate'
 import { ensureDemoFarmWorkspaceSeed } from './demoFarmOrders'
 import { resolveFarmShareText } from './farmShareText'
@@ -130,11 +130,14 @@ function FarmWorkspaceProvider({
 
 function FarmShell() {
   const { farm, basePath, isAdminView } = useFarmWorkspace()
+  const location = useLocation()
   const isDemo = basePath === DEMO_ORDER_CREATE_PATH
+  const orderCreatePath = `${basePath}/orders/new`
+  const onOrderCreate = location.pathname.replace(/\/+$/, '') === orderCreatePath
   let navItems = isAdminView
     ? farmNavItems(basePath).filter((item) => !item.to.endsWith('/settings'))
     : farmNavItems(basePath)
-  // 데모는 `/demo` 가 송장으로 가므로 대시보드는 `/demo/home`. 스토어는 셸 밖 경로.
+  // 데모는 `/demo` 가 송장 직접작성으로 가므로 대시보드는 `/demo/home`. 스토어는 셸 밖 경로.
   if (isDemo) {
     navItems = [
       ...navItems.map((item) => (item.end ? { ...item, to: `${basePath}/home` } : item)),
@@ -148,6 +151,22 @@ function FarmShell() {
       roleLabel={isDemo ? '데모 농가' : isAdminView ? `관리자 · ${farm.name}` : '농가'}
       settingsPath={isAdminView ? '/admin/none' : `${basePath}/settings`}
     >
+      {isDemo && !onOrderCreate ? (
+        <div className="border-b border-primary/20 bg-primary px-4 py-2.5 md:px-6">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium text-white/90 sm:text-sm">
+              카톡 주문을 카드로 변환해 등록해 보세요
+            </p>
+            <Link
+              to={orderCreatePath}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-primary hover:bg-white/95 sm:text-sm"
+            >
+              <PenLine className="size-3.5" aria-hidden />
+              주문 직접작성으로 이동
+            </Link>
+          </div>
+        </div>
+      ) : null}
       <Outlet />
     </AppShell>
   )

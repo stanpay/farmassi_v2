@@ -49,12 +49,30 @@ interface DummyProduct {
 
 /** 화면용 더미 농가·상품 (실제 DB 연동 없음) */
 const DUMMY_FARMS: DummyFarm[] = [
+  { id: 'haetsal', name: '햇살과원' },
   { id: 'jooyoung', name: '주영농원' },
-  { id: 'takine', name: '탁이네 농원' },
   { id: 'jinyoung', name: '진영농원' },
 ]
 
 const DUMMY_PRODUCTS: Record<string, DummyProduct[]> = {
+  haetsal: [
+    {
+      id: 'hs-seedless-3',
+      name: '씨없는 포도 3kg',
+      weightKg: '5',
+      volumeCm: '80',
+      contentCode: '농/수/축산물(일반)',
+      deliveryType: '',
+    },
+    {
+      id: 'hs-seedless-5',
+      name: '씨없는 포도 5kg',
+      weightKg: '10',
+      volumeCm: '100',
+      contentCode: '농/수/축산물(일반)',
+      deliveryType: '',
+    },
+  ],
   jooyoung: [
     {
       id: 'jy-peach',
@@ -77,32 +95,6 @@ const DUMMY_PRODUCTS: Record<string, DummyProduct[]> = {
       name: '사과 5kg',
       weightKg: '10',
       volumeCm: '100',
-      contentCode: '농/수/축산물(일반)',
-      deliveryType: '',
-    },
-  ],
-  takine: [
-    {
-      id: 'tk-plum',
-      name: '자두 2kg',
-      weightKg: '5',
-      volumeCm: '80',
-      contentCode: '농/수/축산물(일반)',
-      deliveryType: '',
-    },
-    {
-      id: 'tk-peach',
-      name: '백도복숭아 2kg',
-      weightKg: '5',
-      volumeCm: '80',
-      contentCode: '농/수/축산물(일반)',
-      deliveryType: '',
-    },
-    {
-      id: 'tk-tomato',
-      name: '방울토마토 1kg',
-      weightKg: '3',
-      volumeCm: '80',
       contentCode: '농/수/축산물(일반)',
       deliveryType: '',
     },
@@ -294,7 +286,14 @@ function ToggleGroup<T extends string>({
   )
 }
 
-export function AdminShippingManual() {
+export function AdminShippingManual({
+  embedded = false,
+  backTo = '/admin/shipments',
+}: {
+  /** 농가 데모 셸(`/demo`) 안에 넣을 때 AppShell 을 쓰지 않는다. */
+  embedded?: boolean
+  backTo?: string
+} = {}) {
   const [draft, setDraft] = useState<ManualParcelRow>(() => newRow())
   const [baseline, setBaseline] = useState<ManualParcelRow>(() => cloneRow(draft))
   const [entries, setEntries] = useState<ManualParcelRow[]>([])
@@ -392,15 +391,20 @@ export function AdminShippingManual() {
     if (editingId === id) clearDraft()
   }
 
-  return (
-    <AppShell navItems={adminNavItems} roleLabel="관리자" settingsPath="/admin/none">
+  const body = (
+    <>
       <Header
         title="직접작성"
         subtitle="창구소포 파일접수 양식 · UI만 (저장 없음)"
-        showBack
-        backTo="/admin/shipments"
+        showBack={!embedded}
+        backTo={backTo}
       />
       <div className="px-4 py-4 md:px-6 max-w-3xl mx-auto space-y-4">
+        {embedded ? (
+          <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            송장 직접 추가 데모입니다. 접수 내용은 이 화면에만 잠시 남고 서버에 저장되지 않습니다.
+          </p>
+        ) : null}
         <Card className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-sm border border-[#7eb3e8] bg-[#99CCFF]" />
@@ -810,7 +814,7 @@ export function AdminShippingManual() {
             송장 페이지로 내보내기
           </Button>
         ) : (
-          <Link to="/admin/shipments" className="block">
+          <Link to={backTo} className="block">
             <Button type="button" fullWidth>
               송장 페이지로 내보내기
             </Button>
@@ -827,6 +831,14 @@ export function AdminShippingManual() {
         onConfirm={confirmDiscardAndLoad}
         onCancel={() => setPendingLoadId(null)}
       />
+    </>
+  )
+
+  if (embedded) return body
+
+  return (
+    <AppShell navItems={adminNavItems} roleLabel="관리자" settingsPath="/admin/none">
+      {body}
     </AppShell>
   )
 }

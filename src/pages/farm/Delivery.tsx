@@ -102,14 +102,12 @@ export function FarmDelivery() {
         subtitle="우체국 창구소포 엑셀"
         rightElement={
           <div className="flex items-center gap-1.5">
-            {!demoMode ? (
-              <Link to="/admin/shipping-manual">
-                <Button size="sm" variant="outline">
-                  <PenLine className="h-4 w-4" />
-                  직접작성
-                </Button>
-              </Link>
-            ) : null}
+            <Link to={demoMode ? `${basePath}/delivery/manual` : '/admin/shipping-manual'}>
+              <Button size="sm" variant="outline">
+                <PenLine className="h-4 w-4" />
+                직접작성
+              </Button>
+            </Link>
             <Link to={`${basePath}/delivery/history`}>
               <Button size="sm" variant="outline">
                 <History className="h-4 w-4" />
