@@ -137,7 +137,7 @@ function FarmShell() {
   let navItems = isAdminView
     ? farmNavItems(basePath).filter((item) => !item.to.endsWith('/settings'))
     : farmNavItems(basePath)
-  // 데모는 `/demo` 가 송장 직접작성으로 가므로 대시보드는 `/demo/home`. 스토어는 셸 밖 경로.
+  // 데모는 `/demo` 가 주문 직접작성으로 가므로 대시보드는 `/demo/home`. 스토어는 셸 밖 경로.
   if (isDemo) {
     navItems = [
       ...navItems.map((item) => (item.end ? { ...item, to: `${basePath}/home` } : item)),

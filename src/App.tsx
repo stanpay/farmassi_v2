@@ -65,7 +65,7 @@ export default function App() {
         <Route path="/" element={<Landing />} />
         <Route path={DEMO_STORE_PATH} element={<DemoFarmStorePage />} />
         <Route path={DEMO_ORDER_CREATE_PATH} element={<DemoFarmGate />}>
-          <Route index element={<Navigate to="delivery/manual" replace />} />
+          <Route index element={<Navigate to="orders/new" replace />} />
           <Route path="home" element={<FarmDashboard />} />
           <Route path="delivery" element={<FarmDelivery />} />
           <Route
