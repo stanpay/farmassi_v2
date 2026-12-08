@@ -7,7 +7,8 @@ interface ConfirmDialogProps {
   title: string
   description?: ReactNode
   confirmLabel?: string
-  cancelLabel?: string
+  /** `null` 이면 확인 버튼만 (알림용). */
+  cancelLabel?: string | null
   pending?: boolean
   onConfirm: () => void
   onCancel: () => void
@@ -59,9 +60,11 @@ export function ConfirmDialog({
         </h2>
         {description ? <div className="mt-2 text-sm text-muted">{description}</div> : null}
         <div className="mt-5 flex gap-2">
-          <Button type="button" variant="ghost" fullWidth disabled={pending} onClick={onCancel}>
-            {cancelLabel}
-          </Button>
+          {cancelLabel != null ? (
+            <Button type="button" variant="ghost" fullWidth disabled={pending} onClick={onCancel}>
+              {cancelLabel}
+            </Button>
+          ) : null}
           <Button type="button" fullWidth disabled={pending} onClick={onConfirm}>
             {confirmLabel}
           </Button>

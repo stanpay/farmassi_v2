@@ -50,6 +50,13 @@ export function orderCreateDemoToken(): string | null {
   return token || null
 }
 
+/** 서버 `demo_order_auth._QUOTA_EXCEEDED` 와 동일. */
+export const DEMO_QUOTA_EXCEEDED_MESSAGE = '데모 호출 횟수를 모두 사용했습니다.'
+
+export function isDemoQuotaExceededMessage(message: unknown): boolean {
+  return typeof message === 'string' && message === DEMO_QUOTA_EXCEEDED_MESSAGE
+}
+
 /**
  * parse/match/epost/juso 를 Vite `/__dev/*` 프록시로 보낼지.
  * 로컬 데모에 서버 토큰이 없으면 프록시, 있으면 실서버 RPC.

@@ -19,7 +19,11 @@ import {
 import { formatPrice } from '../../lib/format'
 import { checkAddressDetail } from '../../lib/jusoBuilding'
 import { appendDemoFarmOrders } from '../../lib/demoFarmOrders'
-import { DEMO_PRODUCTS, isOrderCreateDemoMode } from '../../lib/demoOrderCreate'
+import {
+  DEMO_PRODUCTS,
+  isDemoQuotaExceededMessage,
+  isOrderCreateDemoMode,
+} from '../../lib/demoOrderCreate'
 import { useFarmWorkspace } from '../../lib/farmWorkspace'
 import {
   appendAndDownloadDraftSourceDiffCsv,
@@ -630,6 +634,10 @@ async function validateDraftAddress(draft: DraftOrder): Promise<DraftOrder> {
     return withAddressError(message, mismatched)
   }
   if (lastError && lastCount === 0) {
+    // 횟수 소진 본문은 DemoQuotaExceededDialog. 카드에는 짧게만.
+    if (isDemoQuotaExceededMessage(lastError)) {
+      return withAddressError('주소 확인을 할 수 없습니다.')
+    }
     return withAddressError(lastError)
   }
   return withAddressError('우체국에서 검색되지 않는 주소입니다.')
@@ -1245,7 +1253,9 @@ export function FarmOrderCreate() {
       setDrafts([])
       setIgnoredSpans([])
       setParsedSource('')
-      setParseError(error instanceof Error ? error.message : '주문 메시지 변환에 실패했습니다.')
+      const message = error instanceof Error ? error.message : '주문 메시지 변환에 실패했습니다.'
+      // 횟수 소진은 DemoQuotaExceededDialog 팝업. 인라인은 일반 오류만.
+      if (!isDemoQuotaExceededMessage(message)) setParseError(message)
     } finally {
       setConverting(false)
     }

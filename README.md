@@ -192,8 +192,8 @@ Postgres 논리복제 대신 15초 폴링으로 대체했습니다 (`src/lib/api
 |---|---|---|
 | 프론트 빌드 | `VITE_ORDER_CREATE_DEMO_TOKEN` | 브라우저가 RPC에 붙이는 Bearer. 없으면 `/demo` 비활성 |
 | API (`server-py`) | `ORDER_CREATE_DEMO_TOKEN` | 위와 **동일** 값. parse/match/epost/juso 만 허용 |
-| API (선택) | `ORDER_CREATE_DEMO_LIMIT_PARSE` | IP당 시간당 parse·match 횟수 (기본 10) |
-| API (선택) | `ORDER_CREATE_DEMO_LIMIT_ADDRESS` | IP당 시간당 epost·juso 횟수 (기본 60) |
+| API (선택) | `ORDER_CREATE_DEMO_LIMIT_PARSE` | IP당 누적 parse·match 횟수 (기본 10, 재시작 시 초기화) |
+| API (선택) | `ORDER_CREATE_DEMO_LIMIT_ADDRESS` | IP당 누적 epost·juso 횟수 (기본 60, 재시작 시 초기화) |
 
 데모 저장은 DB가 아니라 브라우저 `sessionStorage` 입니다. 자세한 배포 요청은 `doc/demo-order-create-handoff.md`.
 

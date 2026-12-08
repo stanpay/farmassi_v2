@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { DemoQuotaExceededDialog } from './components/demo/DemoQuotaExceededDialog'
 import { ApiErrorNotice } from './components/shared/ApiErrorNotice'
 import { GoogleAnalytics } from './components/shared/GoogleAnalytics'
 import { KakaoPixel } from './components/shared/KakaoPixel'
@@ -61,6 +62,7 @@ export default function App() {
       <LoginSheetProvider>
         <ProfileCompletionProvider>
         <ApiErrorNotice />
+        <DemoQuotaExceededDialog />
         <Routes>
         <Route path="/" element={<Landing />} />
         <Route path={DEMO_STORE_PATH} element={<DemoFarmStorePage />} />
