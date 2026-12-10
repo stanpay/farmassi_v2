@@ -120,10 +120,7 @@ function demoProduct(partial: Pick<Product, 'id' | 'name' | 'price' | 'sort_orde
   }
 }
 
-/**
- * DB 상품을 못 읽을 때 쓰는 폴백 카탈로그.
- * 데모 스토어는 가능하면 `DEMO_FARM.id` 의 실상품을 먼저 읽고, 비면 이 목록을 쓴다.
- */
+/** 데모 전용 상품 카탈로그. 라이브 DB 를 읽지 않는다. */
 export const DEMO_PRODUCTS: Product[] = [
   demoProduct({
     id: 'demo-product-seedless-3kg',

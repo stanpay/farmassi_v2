@@ -108,26 +108,26 @@ type TextRange = {
   onClick?: () => void
 }
 
-const PLACEHOLDER_MESSAGES = `오후 7:41 햇살과원 사장님 서울시 노원구 노원로 22길 71 건영3차아파트 302동 506호 01744 김민수
-오후 7:41 햇살과원 사장님 이하늘
-010~2345~6789
-인천 서구 용해로20
-힐스테이트 검단포레스트APT
-104동 2504호
-오후 7:43 햇살과원 사장님 서울 강서구 강서로 532, 103동 801호(가양동 동신아파트)
-박서연
-010 8765 4321
+const PLACEHOLDER_MESSAGES = `오후 7:41 햇살과원 사장님 서울 중구 가상로 12 샘플아파트 101동 1001호 04500 홍길동
+오후 7:41 햇살과원 사장님 이철수
+010~2000~0003
+대전 유성구 대학샘플로99
+가상타운APT
+303동 1502호
+오후 7:43 햇살과원 사장님 서울 영등포구 여의샘플로 8, 데모빌딩 22층 2201호
+김영희
+010 2000 0002
 씨없는 포도 3kg 1개 월요일 28일 보내주세요
-보내는사람-최지우
-010-5555-1212
-오후 7:43 햇살과원 사장님 서울 강서구 강서로 532, 103동 801호(가양동 동신아파트)
-박서연
-010-8765-4321
+보내는사람-박민정
+010-2000-0004
+오후 7:43 햇살과원 사장님 서울 영등포구 여의샘플로 8, 데모빌딩 22층 2201호
+김영희
+010-2000-0002
 씨없는 포도 3kg 1개 월요일 28일 보내주세요
-보내는사람-최지우
-010-5555-1212
-오후 7:45 햇살과원 사장님 노윈구3키로2박스    인천3킨로 한박스    강서구  포도  3키로하나
-오후 7:48 햇살과원 사장님 노윈구010   3456  7890전화번호`
+보내는사람-박민정
+010-2000-0004
+오후 7:45 햇살과원 사장님 중구3키로2박스    대전3킨로 한박스    영등포  포도  3키로하나
+오후 7:48 햇살과원 사장님 중구010   2000  0003전화번호`
 
 const FIELD_META: Record<FieldKey, { label: string; className: string }> = {
   recipientName: { label: '수령인', className: 'bg-sky-200 text-sky-950' },
@@ -1120,17 +1120,21 @@ export function FarmOrderCreate() {
   useEffect(() => {
     let cancelled = false
     void (async () => {
+      // 데모는 라이브 DB 상품을 읽지 않는다.
+      if (demoMode) {
+        if (!cancelled) {
+          setProducts(DEMO_PRODUCTS.filter(isProductOrderable))
+          setProductsLoaded(true)
+        }
+        return
+      }
       const { data } = await supabase
         .from('products')
         .select('*')
         .eq('farm_id', farm.id)
         .order('sort_order')
       if (cancelled) return
-      const rows = ((data as Product[]) ?? []).filter(isProductOrderable)
-      // 데모는 상품 관리와 같은 DB 목록을 우선하고, 비면 fixture.
-      setProducts(
-        rows.length > 0 ? rows : demoMode ? DEMO_PRODUCTS.filter(isProductOrderable) : [],
-      )
+      setProducts(((data as Product[]) ?? []).filter(isProductOrderable))
       setProductsLoaded(true)
     })()
     return () => {

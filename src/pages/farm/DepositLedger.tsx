@@ -4,6 +4,7 @@ import { Header } from '../../components/layout/Header'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { ErrorText, PageSpinner } from '../../components/ui/Feedback'
+import { isOrderCreateDemoMode } from '../../lib/demoOrderCreate'
 import { formatPrice } from '../../lib/format'
 import { invokeFunction } from '../../lib/functions'
 import { useFarmWorkspace } from '../../lib/farmWorkspace'
@@ -69,6 +70,12 @@ export function FarmDepositLedger() {
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
+    if (isOrderCreateDemoMode()) {
+      setDeposits([])
+      setOrders([])
+      setLoading(false)
+      return
+    }
     const [d, o] = await Promise.all([
       supabase.from('deposit_transactions').select('*')
         .eq('farm_id', farm.id).order('occurred_at', { ascending: false }),

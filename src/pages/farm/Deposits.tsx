@@ -9,6 +9,7 @@ import {
   loadDemoFarmOrders,
   updateDemoFarmOrderStatus,
 } from '../../lib/demoFarmOrders'
+import { isOrderCreateDemoMode } from '../../lib/demoOrderCreate'
 import { toOrderListModel, type OrderRow } from '../../lib/orders'
 import { supabase } from '../../lib/supabase'
 
@@ -23,6 +24,10 @@ export function FarmDeposits() {
 
   const load = useCallback(async () => {
     setDemoOrders(pendingDemoOrders(farm.id))
+    if (isOrderCreateDemoMode()) {
+      setDbOrders([])
+      return
+    }
     const { data } = await supabase
       .from('orders')
       .select('*, order_items(*), farms(name, slug)')
@@ -37,8 +42,9 @@ export function FarmDeposits() {
   }, [load])
 
   const orders = useMemo(() => {
-    const pendingDb = dbOrders.filter((row) => row.status === 'pending_deposit')
     const pendingDemo = demoOrders.filter((row) => row.status === 'pending_deposit')
+    if (isOrderCreateDemoMode()) return pendingDemo
+    const pendingDb = dbOrders.filter((row) => row.status === 'pending_deposit')
     const dbIds = new Set(pendingDb.map((row) => row.id))
     return [...pendingDemo.filter((row) => !dbIds.has(row.id)), ...pendingDb]
   }, [demoOrders, dbOrders])

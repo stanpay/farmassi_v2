@@ -4,24 +4,25 @@ import { digitsOnly } from './phone'
 
 const STORAGE_PREFIX = 'farmassi:demo-farm-orders:'
 /** 올리면 기존 데모 주문을 한 번 비운다(영상용 초기화). */
-const DEMO_ORDERS_EPOCH = '2026-08-reset'
+const DEMO_ORDERS_EPOCH = '2026-12-fake-pii'
 
 /** 데모 주문 시각 — 영상 녹화용으로 8월로 고정. */
 const DEMO_BASE_TIME = Date.parse('2026-08-15T10:00:00+09:00')
 
 /** 이미 저장된 데모 주문에 우편번호가 비어 있으면 주소로 채운다. */
 const DEMO_ZONE_BY_ADDRESS: [RegExp, string][] = [
-  [/마포구|성미산|성마산/, '03978'],
-  [/분당|판교/, '13494'],
-  [/해운대|센텀/, '48058'],
+  [/중구|가상로|샘플아파트/, '04500'],
+  [/분당|데모로|가상마을/, '13500'],
+  [/해운대|샘플해변/, '48000'],
+  [/영등포|데모빌딩|여의샘플/, '07300'],
+  [/유성|가상타운/, '34100'],
 ]
 
-/** 상세가 기본주소에 붙어 저장된 데모 건을 다시 나눈다. 성마산로 오타는 교정하지 않는다. */
+/** 상세가 기본주소에 붙어 저장된 데모 건을 다시 나눈다. */
 const DEMO_ADDRESS_SPLIT: [RegExp, string, string][] = [
-  [/성마산로11길\s*32-7/, '서울 마포구 성마산로11길 32-7', '예림 아너스아파트 701호'],
-  [/성미산로11길\s*32-7/, '서울 마포구 성미산로11길 32-7', '예림 아너스아파트 701호'],
-  [/서판교로\s*165|판교로\s*245|별빛마을/, '경기도 성남시 분당구 서판교로 165', '1202동 103호'],
-  [/센텀중앙로\s*97/, '부산 해운대구 센텀중앙로 97', '바다뷰APT 1502동 804호'],
+  [/가상로\s*12/, '서울 중구 가상로 12', '샘플아파트 701호'],
+  [/데모로\s*45/, '경기 성남시 분당구 데모로 45', '가상마을 1202동 103호'],
+  [/샘플해변로\s*8/, '부산 해운대구 샘플해변로 8', '바다뷰샘플 1502동 804호'],
 ]
 
 function withDemoZonecode(row: OrderRow): OrderRow {
@@ -35,21 +36,12 @@ function withDemoZonecode(row: OrderRow): OrderRow {
 
 function withDemoAddressParts(row: OrderRow): OrderRow {
   let next = withDemoZonecode(row)
-  // 데모 판교 건은 이서준과 같은 연락처로 묶어 재구매 고객 1명만 만든다.
-  if (/판교/.test(next.address ?? '') || next.recipient_name === '최유진') {
+  // 데모 분당 건은 도수진과 같은 연락처로 묶어 재구매 고객 1명만 만든다.
+  if (/데모로|가상마을/.test(next.address ?? '')) {
     next = {
       ...next,
-      recipient_name: '이서준',
+      recipient_name: '도수진',
       recipient_phone: '010-1111-2222',
-    }
-  }
-  // 이미 저장된 옛 판교 주소도 서판교로로 교체
-  const joined = `${next.address ?? ''} ${next.address_detail ?? ''}`
-  if (/판교로\s*245|별빛마을/.test(joined)) {
-    next = {
-      ...next,
-      address: '경기도 성남시 분당구 서판교로 165',
-      address_detail: '1202동 103호',
     }
   }
   if (next.address_detail?.trim()) return next
@@ -71,20 +63,20 @@ function withDemoAddressParts(row: OrderRow): OrderRow {
 }
 
 /**
- * 데모: 이서준 마포 건이 재주문으로 보이도록 판교 건을 하루 전으로 둔다.
+ * 데모: 도수진 중구 건이 재주문으로 보이도록 분당 건을 하루 전으로 둔다.
  */
 function ensureDemoReorderHistory(orders: OrderRow[]): OrderRow[] {
   const phone = '01011112222'
   const group = orders.filter((row) => digitsOnly(row.recipient_phone ?? '') === phone)
   if (group.length < 2) return orders
 
-  const pangyo = group.find((row) => /판교/.test(row.address ?? ''))
-  const mapo = group.find((row) => /마포|성미산|성마산/.test(row.address ?? ''))
-  if (!pangyo || !mapo) return orders
-  if (pangyo.created_at < mapo.created_at) return orders
+  const bundang = group.find((row) => /분당|데모로|가상마을/.test(row.address ?? ''))
+  const jung = group.find((row) => /중구|가상로|샘플아파트/.test(row.address ?? ''))
+  if (!bundang || !jung) return orders
+  if (bundang.created_at < jung.created_at) return orders
 
-  const earlier = new Date(new Date(mapo.created_at).getTime() - 24 * 60 * 60 * 1000).toISOString()
-  return orders.map((row) => (row.id === pangyo.id ? { ...row, created_at: earlier } : row))
+  const earlier = new Date(new Date(jung.created_at).getTime() - 24 * 60 * 60 * 1000).toISOString()
+  return orders.map((row) => (row.id === bundang.id ? { ...row, created_at: earlier } : row))
 }
 
 function demoCreatedAt(index: number): string {
@@ -238,49 +230,49 @@ export function ensureDemoFarmWorkspaceSeed(farmId: string) {
   appendDemoFarmOrders(farmId, [
     {
       id: 'seed-paid-1',
-      recipientName: '김민수',
-      phone: '010-2345-6789',
-      address: '서울 노원구 노원로22길 71',
-      addressDetail: '건영3차아파트 302동 506호',
-      zonecode: '01744',
+      recipientName: '홍길동',
+      phone: '010-2000-0001',
+      address: '서울 중구 가상로 12',
+      addressDetail: '샘플아파트 101동 1001호',
+      zonecode: '04500',
       product: '씨없는 포도 3kg',
       productId: 'demo-product-seedless-3kg',
       quantity: 1,
       senderName: '햇살과원',
       senderPhone: '010-1111-0000',
-      depositorName: '김민수',
+      depositorName: '홍길동',
       memo: '',
       unitPrice: 40000,
     },
     {
       id: 'seed-paid-2',
-      recipientName: '박서연',
-      phone: '010-8765-4321',
-      address: '서울 강서구 강서로 532',
-      addressDetail: '103동 801호',
-      zonecode: '07560',
+      recipientName: '김영희',
+      phone: '010-2000-0002',
+      address: '서울 영등포구 여의샘플로 8',
+      addressDetail: '데모빌딩 22층 2201호',
+      zonecode: '07300',
       product: '씨없는 포도 3kg',
       productId: 'demo-product-seedless-3kg',
       quantity: 1,
-      senderName: '최지우',
-      senderPhone: '010-5555-1212',
-      depositorName: '최지우',
+      senderName: '박민정',
+      senderPhone: '010-2000-0004',
+      depositorName: '박민정',
       memo: '월요일 출고',
       unitPrice: 40000,
     },
     {
       id: 'seed-pending-1',
-      recipientName: '이하늘',
-      phone: '010-3456-7890',
-      address: '인천 서구 용해로 20',
-      addressDetail: '힐스테이트 검단포레스트 104동 2504호',
-      zonecode: '22769',
+      recipientName: '이철수',
+      phone: '010-2000-0003',
+      address: '대전 유성구 대학샘플로 99',
+      addressDetail: '가상타운 303동 1502호',
+      zonecode: '34100',
       product: '씨없는 포도 5kg',
       productId: 'demo-product-seedless-5kg',
       quantity: 1,
-      senderName: '이하늘',
-      senderPhone: '010-3456-7890',
-      depositorName: '이하늘',
+      senderName: '이철수',
+      senderPhone: '010-2000-0003',
+      depositorName: '이철수',
       memo: '',
       unitPrice: 55000,
     },

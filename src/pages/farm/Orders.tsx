@@ -13,6 +13,7 @@ import {
   loadDemoFarmOrders,
   updateDemoFarmOrderStatus,
 } from '../../lib/demoFarmOrders'
+import { isOrderCreateDemoMode } from '../../lib/demoOrderCreate'
 import { farmUpdatableStatuses, statusLabels } from '../../lib/orderStatus'
 import { reorderCountsByOrderId, toOrderListModel, type OrderRow } from '../../lib/orders'
 import { notifyOrderStatusAlimtalk } from '../../lib/alimtalk'
@@ -53,6 +54,10 @@ export function FarmOrders() {
   }, [farm.id, statusParam])
 
   useEffect(() => {
+    if (isOrderCreateDemoMode()) {
+      setDbOrders([])
+      return
+    }
     supabase
       .from('orders')
       .select('*, order_items(*), shipments(*)')
@@ -62,6 +67,7 @@ export function FarmOrders() {
   }, [farm.id])
 
   const orders = useMemo(() => {
+    if (isOrderCreateDemoMode()) return demoOrders
     const dbIds = new Set(dbOrders.map((row) => row.id))
     return [...demoOrders.filter((row) => !dbIds.has(row.id)), ...dbOrders]
   }, [demoOrders, dbOrders])

@@ -16,11 +16,13 @@ import { PriceTag, discountRate } from './PriceTag'
 import { normalizeTiers } from '../../lib/shippingFee'
 import { deletePublicImage, preparePublicImage, uploadFarmImage } from '../../lib/storageImages'
 import { PRODUCT_IMAGE_ASPECT } from '../../lib/imageCrop'
+import { DEMO_PRODUCTS, isOrderCreateDemoMode } from '../../lib/demoOrderCreate'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/auth'
 import {
   PRODUCT_SALE_STATUS_LABEL,
   PRODUCT_SALE_STATUS_OPTIONS,
+  isProductOrderable,
   productSaleStatus,
   type Farm,
   type Product,
@@ -574,6 +576,12 @@ export function ProductManager({ farmId, variant = 'admin', onCountChange }: Pro
   const formVisible = isFarm ? formOpen : true
 
   async function load() {
+    if (isOrderCreateDemoMode()) {
+      const list = DEMO_PRODUCTS.filter(isProductOrderable)
+      setProducts(list)
+      onCountChange?.(list.length)
+      return
+    }
     const { data } = await supabase.from('products').select('*').eq('farm_id', farmId).order('sort_order')
     const list = (data as Product[]) ?? []
     setProducts(list)
@@ -581,6 +589,10 @@ export function ProductManager({ farmId, variant = 'admin', onCountChange }: Pro
   }
 
   async function loadFarmLimit() {
+    if (isOrderCreateDemoMode()) {
+      setFarmDailyLimit('100')
+      return
+    }
     const { data } = await supabase.from('farms').select('daily_qty_limit').eq('id', farmId).maybeSingle()
     const farm = data as Pick<Farm, 'daily_qty_limit'> | null
     setFarmDailyLimit(String(farm?.daily_qty_limit ?? 100))
@@ -598,16 +610,7 @@ export function ProductManager({ farmId, variant = 'admin', onCountChange }: Pro
     setFarmLimitMessage('')
     setFarmLimitError('')
     void loadFarmLimit()
-    supabase
-      .from('products')
-      .select('*')
-      .eq('farm_id', farmId)
-      .order('sort_order')
-      .then(({ data }) => {
-        const list = (data as Product[]) ?? []
-        setProducts(list)
-        onCountChange?.(list.length)
-      })
+    void load()
   }, [farmId, onCountChange])
 
   async function saveFarmDailyLimit() {

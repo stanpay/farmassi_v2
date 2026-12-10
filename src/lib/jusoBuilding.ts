@@ -33,7 +33,7 @@ const DASH_PATTERN = /(?<![\d-])(\d{1,4})\s*-\s*(\d{1,5})(?![\d-])/
 
 const MULTI_UNIT_HINT = /아파트|APT|빌라|맨션|오피스텔|연립|다세대|타운|하이츠|캐슬|빌리지/i
 
-/** 상세주소에서 동·호를 뽑는다. 예: '103동 801호(가양동 동신아파트)' → { dong: '103', ho: '801' } */
+/** 상세주소에서 동·호를 뽑는다. 예: '101동 1001호(샘플아파트)' → { dong: '101', ho: '1001' } */
 export function parseDongHo(detail: string): { dong: string; ho: string } {
   const text = detail.replace(/\s+/g, ' ').trim()
   const dong = DONG_PATTERNS.map((re) => text.match(re)?.[1]).find(Boolean) ?? ''

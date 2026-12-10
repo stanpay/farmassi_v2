@@ -7,7 +7,12 @@ import { farmNavItems } from '../config/farmNav'
 import type { Farm } from '../types/models'
 import { isAutoSmsNative, loadAutoSmsConfig, saveAutoSmsConfig } from './autoSms'
 import { parseAutoSmsStored } from './callbackRules'
-import { DEMO_FARM, DEMO_ORDER_CREATE_PATH, DEMO_STORE_PATH } from './demoOrderCreate'
+import {
+  DEMO_FARM,
+  DEMO_ORDER_CREATE_PATH,
+  DEMO_STORE_PATH,
+  isOrderCreateDemoMode,
+} from './demoOrderCreate'
 import { ensureDemoFarmWorkspaceSeed } from './demoFarmOrders'
 import { resolveFarmShareText } from './farmShareText'
 import { useAuth } from './auth'
@@ -99,9 +104,13 @@ function FarmWorkspaceProvider({
   }, [farmProp])
 
   const refreshFarm = useCallback(async () => {
+    if (isOrderCreateDemoMode()) {
+      setFarm(farmProp)
+      return
+    }
     const { data } = await supabase.from('farms').select('*').eq('id', farmProp.id).maybeSingle()
     if (data) setFarm(data as Farm)
-  }, [farmProp.id])
+  }, [farmProp])
 
   useEffect(() => {
     if (!isAutoSmsNative()) return

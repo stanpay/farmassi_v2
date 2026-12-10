@@ -50,14 +50,7 @@ export function FarmStore({ forceDemo = false }: { forceDemo?: boolean } = {}) {
     async function load() {
       if (demoMode) {
         setFarm(DEMO_FARM)
-        // 상품 관리(ProductManager)와 같은 farm_id 목록을 쓴다. 비면 fixture.
-        const { data: productRows } = await supabase
-          .from('products')
-          .select('*')
-          .eq('farm_id', DEMO_FARM.id)
-          .order('sort_order')
-        const fromDb = ((productRows as Product[]) ?? []).filter(isProductOrderable)
-        setProducts(fromDb.length > 0 ? fromDb : DEMO_PRODUCTS.filter(isProductOrderable))
+        setProducts(DEMO_PRODUCTS.filter(isProductOrderable))
         setTodayQty(emptyTodayQty())
         setLoading(false)
         return
