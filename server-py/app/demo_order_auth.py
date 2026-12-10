@@ -45,9 +45,13 @@ def is_demo_bearer(token: str | None) -> bool:
 
 
 def client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for") or ""
-    if forwarded:
-        return forwarded.split(",")[0].strip() or "unknown"
+    # X-Real-IP 는 nginx 가 $remote_addr 로 덮어쓴다 → 호출자가 꾸밀 수 없다.
+    # X-Forwarded-For 는 nginx 가 뒤에 이어 붙이기만 해서($proxy_add_x_forwarded_for)
+    # 첫 값을 호출자가 마음대로 넣을 수 있으므로 쓰지 않는다 (한도 우회).
+    # uvicorn 은 127.0.0.1 에만 떠 있어 nginx 를 거치지 않고는 닿지 않는다.
+    real_ip = (request.headers.get("x-real-ip") or "").strip()
+    if real_ip:
+        return real_ip
     if request.client and request.client.host:
         return request.client.host
     return "unknown"
