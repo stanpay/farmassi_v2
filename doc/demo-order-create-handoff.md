@@ -111,7 +111,7 @@ curl -sS -o /tmp/demo-parse.json -w '%{http_code}\n' \
   https://api.shop.lkim.me/rpc/parse-order-messages \
   -H "Authorization: Bearer $ORDER_CREATE_DEMO_TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"text":"테스트 홍길동 010-2000-0001 서울 중구 가상로 12"}'
+  -d '{"text":"테스트 홍길동 010-2000-0001 별나라시 구름구 무지개로 12"}'
 
 # 쓰기 RPC — 403 "데모로 사용할 수 없는 API입니다."
 curl -sS -w '\n%{http_code}\n' \

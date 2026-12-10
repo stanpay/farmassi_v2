@@ -1,4 +1,6 @@
 import type { Farm, Product } from '../types/models'
+import demoSeedless3kg from '../assets/demo/seedless-grape-3kg.webp'
+import demoSeedless5kg from '../assets/demo/seedless-grape-5kg.webp'
 import { isDevAuthBypass } from './devAuthBypass'
 
 /** 데모 세션·상품 fixture 에 쓰는 내부 farm id (URL 에는 안 씀). */
@@ -98,7 +100,10 @@ export const DEMO_FARM: Farm = {
   updated_at: DEMO_TS,
 }
 
-function demoProduct(partial: Pick<Product, 'id' | 'name' | 'price' | 'sort_order'>): Product {
+function demoProduct(
+  partial: Pick<Product, 'id' | 'name' | 'price' | 'sort_order'> &
+    Partial<Pick<Product, 'image_url' | 'description' | 'list_price'>>,
+): Product {
   return {
     farm_id: DEMO_ORDER_CREATE_FARM_ID,
     list_price: null,
@@ -120,18 +125,25 @@ function demoProduct(partial: Pick<Product, 'id' | 'name' | 'price' | 'sort_orde
   }
 }
 
-/** 데모 전용 상품 카탈로그. 라이브 DB 를 읽지 않는다. */
+/**
+ * 데모 전용 상품 카탈로그.
+ * 사진은 `src/assets/demo/` 에 번들된 더미 파일이다. 런타임에 DB·농가 API 를 읽지 않는다.
+ */
 export const DEMO_PRODUCTS: Product[] = [
   demoProduct({
     id: 'demo-product-seedless-3kg',
     name: '씨없는 포도 3kg',
     price: 40000,
     sort_order: 1,
+    image_url: demoSeedless3kg,
+    description: '데모용 샘플 상품입니다.',
   }),
   demoProduct({
     id: 'demo-product-seedless-5kg',
     name: '씨없는 포도 5kg',
     price: 55000,
     sort_order: 2,
+    image_url: demoSeedless5kg,
+    description: '데모용 샘플 상품입니다.',
   }),
 ]

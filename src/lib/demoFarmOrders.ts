@@ -4,25 +4,23 @@ import { digitsOnly } from './phone'
 
 const STORAGE_PREFIX = 'farmassi:demo-farm-orders:'
 /** 올리면 기존 데모 주문을 한 번 비운다(영상용 초기화). */
-const DEMO_ORDERS_EPOCH = '2026-12-fake-pii'
+const DEMO_ORDERS_EPOCH = '2026-12-absurd-address'
 
 /** 데모 주문 시각 — 영상 녹화용으로 8월로 고정. */
 const DEMO_BASE_TIME = Date.parse('2026-08-15T10:00:00+09:00')
 
 /** 이미 저장된 데모 주문에 우편번호가 비어 있으면 주소로 채운다. */
 const DEMO_ZONE_BY_ADDRESS: [RegExp, string][] = [
-  [/중구|가상로|샘플아파트/, '04500'],
-  [/분당|데모로|가상마을/, '13500'],
-  [/해운대|샘플해변/, '48000'],
-  [/영등포|데모빌딩|여의샘플/, '07300'],
-  [/유성|가상타운/, '34100'],
+  [/별나라|무지개로|허구아파트/, '00001'],
+  [/테스트시|가짜길|샘플빌딩/, '00002'],
+  [/달나라|방앗간|허구타운/, '00003'],
 ]
 
 /** 상세가 기본주소에 붙어 저장된 데모 건을 다시 나눈다. */
 const DEMO_ADDRESS_SPLIT: [RegExp, string, string][] = [
-  [/가상로\s*12/, '서울 중구 가상로 12', '샘플아파트 701호'],
-  [/데모로\s*45/, '경기 성남시 분당구 데모로 45', '가상마을 1202동 103호'],
-  [/샘플해변로\s*8/, '부산 해운대구 샘플해변로 8', '바다뷰샘플 1502동 804호'],
+  [/무지개로\s*12/, '별나라시 구름구 무지개로 12', '허구아파트 701호'],
+  [/가짜길\s*로?\s*8/, '테스트시 데모구 가짜길로 8', '샘플빌딩 22층 2201호'],
+  [/방앗간로\s*99/, '달나라시 토끼구 방앗간로 99', '허구타운APT 303동 1502호'],
 ]
 
 function withDemoZonecode(row: OrderRow): OrderRow {
@@ -36,8 +34,8 @@ function withDemoZonecode(row: OrderRow): OrderRow {
 
 function withDemoAddressParts(row: OrderRow): OrderRow {
   let next = withDemoZonecode(row)
-  // 데모 분당 건은 도수진과 같은 연락처로 묶어 재구매 고객 1명만 만든다.
-  if (/데모로|가상마을/.test(next.address ?? '')) {
+  // 데모 테스트시 건은 도수진과 같은 연락처로 묶어 재구매 고객 1명만 만든다.
+  if (/테스트시|가짜길|샘플빌딩/.test(next.address ?? '')) {
     next = {
       ...next,
       recipient_name: '도수진',
@@ -63,20 +61,20 @@ function withDemoAddressParts(row: OrderRow): OrderRow {
 }
 
 /**
- * 데모: 도수진 중구 건이 재주문으로 보이도록 분당 건을 하루 전으로 둔다.
+ * 데모: 도수진 별나라 건이 재주문으로 보이도록 테스트시 건을 하루 전으로 둔다.
  */
 function ensureDemoReorderHistory(orders: OrderRow[]): OrderRow[] {
   const phone = '01011112222'
   const group = orders.filter((row) => digitsOnly(row.recipient_phone ?? '') === phone)
   if (group.length < 2) return orders
 
-  const bundang = group.find((row) => /분당|데모로|가상마을/.test(row.address ?? ''))
-  const jung = group.find((row) => /중구|가상로|샘플아파트/.test(row.address ?? ''))
-  if (!bundang || !jung) return orders
-  if (bundang.created_at < jung.created_at) return orders
+  const earlierAddr = group.find((row) => /테스트시|가짜길|샘플빌딩/.test(row.address ?? ''))
+  const laterAddr = group.find((row) => /별나라|무지개로|허구아파트/.test(row.address ?? ''))
+  if (!earlierAddr || !laterAddr) return orders
+  if (earlierAddr.created_at < laterAddr.created_at) return orders
 
-  const earlier = new Date(new Date(jung.created_at).getTime() - 24 * 60 * 60 * 1000).toISOString()
-  return orders.map((row) => (row.id === bundang.id ? { ...row, created_at: earlier } : row))
+  const earlier = new Date(new Date(laterAddr.created_at).getTime() - 24 * 60 * 60 * 1000).toISOString()
+  return orders.map((row) => (row.id === earlierAddr.id ? { ...row, created_at: earlier } : row))
 }
 
 function demoCreatedAt(index: number): string {
@@ -232,9 +230,9 @@ export function ensureDemoFarmWorkspaceSeed(farmId: string) {
       id: 'seed-paid-1',
       recipientName: '홍길동',
       phone: '010-2000-0001',
-      address: '서울 중구 가상로 12',
-      addressDetail: '샘플아파트 101동 1001호',
-      zonecode: '04500',
+      address: '별나라시 구름구 무지개로 12',
+      addressDetail: '허구아파트 101동 1001호',
+      zonecode: '00001',
       product: '씨없는 포도 3kg',
       productId: 'demo-product-seedless-3kg',
       quantity: 1,
@@ -248,9 +246,9 @@ export function ensureDemoFarmWorkspaceSeed(farmId: string) {
       id: 'seed-paid-2',
       recipientName: '김영희',
       phone: '010-2000-0002',
-      address: '서울 영등포구 여의샘플로 8',
-      addressDetail: '데모빌딩 22층 2201호',
-      zonecode: '07300',
+      address: '테스트시 데모구 가짜길로 8',
+      addressDetail: '샘플빌딩 22층 2201호',
+      zonecode: '00002',
       product: '씨없는 포도 3kg',
       productId: 'demo-product-seedless-3kg',
       quantity: 1,
@@ -264,9 +262,9 @@ export function ensureDemoFarmWorkspaceSeed(farmId: string) {
       id: 'seed-pending-1',
       recipientName: '이철수',
       phone: '010-2000-0003',
-      address: '대전 유성구 대학샘플로 99',
-      addressDetail: '가상타운 303동 1502호',
-      zonecode: '34100',
+      address: '달나라시 토끼구 방앗간로 99',
+      addressDetail: '허구타운APT 303동 1502호',
+      zonecode: '00003',
       product: '씨없는 포도 5kg',
       productId: 'demo-product-seedless-5kg',
       quantity: 1,
