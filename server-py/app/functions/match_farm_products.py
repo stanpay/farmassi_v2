@@ -130,7 +130,7 @@ async def match_farm_products_with_claude(
 
 
 async def match_farm_products(ctx: FnCtx) -> FnResult:
-    if not ctx.user_id:
+    if not ctx.user_id and not ctx.demo_caller:
         return fail("로그인이 필요합니다.", 401)
     try:
         body = ctx.body or {}

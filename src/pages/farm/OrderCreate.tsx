@@ -18,6 +18,12 @@ import {
 } from '../../lib/epostAddress'
 import { formatPrice } from '../../lib/format'
 import { checkAddressDetail } from '../../lib/jusoBuilding'
+import { appendDemoFarmOrders } from '../../lib/demoFarmOrders'
+import {
+  DEMO_PRODUCTS,
+  isDemoQuotaExceededMessage,
+  isOrderCreateDemoMode,
+} from '../../lib/demoOrderCreate'
 import { useFarmWorkspace } from '../../lib/farmWorkspace'
 import {
   appendAndDownloadDraftSourceDiffCsv,
@@ -102,26 +108,26 @@ type TextRange = {
   onClick?: () => void
 }
 
-const PLACEHOLDER_MESSAGES = `오후 7:41 탁이네 농원 사장님 서울시 노원구 노원로 22길 71 건영3차아파트 302동 506호 01744 김민수
-오후 7:41 탁이네 농원 사장님 이하늘
-010~2345~6789
-인천 서구 용해로20
-힐스테이트 검단포레스트APT
-104동 2504호
-오후 7:43 탁이네 농원 사장님 서울 강서구 강서로 532, 103동 801호(가양동 동신아파트)
-박서연
-010 8765 4321
-포도 5kg 1개 월요일 28일 보내주세요
-보내는사람-최지우
-010-5555-1212
-오후 7:43 탁이네 농원 사장님 서울 강서구 강서로 532, 103동 801호(가양동 동신아파트)
-박서연
-010-8765-4321
-포도 5kg 1개 월요일 28일 보내주세요
-보내는사람-최지우
-010-5555-1212
-오후 7:45 탁이네 농원 사장님 노윈구3키로2박스    인천3킨로 한박스    강서구  포도  5키로하나
-오후 7:48 탁이네 농원 사장님 노윈구010   3456  7890전화번호`
+const PLACEHOLDER_MESSAGES = `오후 7:41 햇살과원 사장님 별나라시 구름구 무지개로 12 허구아파트 101동 1001호 00000 홍길동
+오후 7:41 햇살과원 사장님 이철수
+010~2000~0003
+달나라시 토끼구 방앗간로99
+허구타운APT
+303동 1502호
+오후 7:43 햇살과원 사장님 테스트시 데모구 가짜길로 8, 샘플빌딩 22층 2201호
+김영희
+010 2000 0002
+씨없는 포도 3kg 1개 월요일 28일 보내주세요
+보내는사람-박민정
+010-2000-0004
+오후 7:43 햇살과원 사장님 테스트시 데모구 가짜길로 8, 샘플빌딩 22층 2201호
+김영희
+010-2000-0002
+씨없는 포도 3kg 1개 월요일 28일 보내주세요
+보내는사람-박민정
+010-2000-0004
+오후 7:45 햇살과원 사장님 별나라3키로2박스    달나라3킨로 한박스    테스트시  포도  3키로하나
+오후 7:48 햇살과원 사장님 별나라010   2000  0003전화번호`
 
 const FIELD_META: Record<FieldKey, { label: string; className: string }> = {
   recipientName: { label: '수령인', className: 'bg-sky-200 text-sky-950' },
@@ -628,6 +634,10 @@ async function validateDraftAddress(draft: DraftOrder): Promise<DraftOrder> {
     return withAddressError(message, mismatched)
   }
   if (lastError && lastCount === 0) {
+    // 횟수 소진 본문은 DemoQuotaExceededDialog. 카드에는 짧게만.
+    if (isDemoQuotaExceededMessage(lastError)) {
+      return withAddressError('주소 확인을 할 수 없습니다.')
+    }
     return withAddressError(lastError)
   }
   return withAddressError('우체국에서 검색되지 않는 주소입니다.')
@@ -1080,6 +1090,7 @@ export function FarmOrderCreate() {
   const { farm, basePath } = useFarmWorkspace()
   const navigate = useNavigate()
   const location = useLocation()
+  const demoMode = isOrderCreateDemoMode(location.pathname)
   const [messageText, setMessageText] = useState('')
   const [drafts, setDrafts] = useState<DraftOrder[]>([])
   const [parsedSource, setParsedSource] = useState('')
@@ -1090,6 +1101,7 @@ export function FarmOrderCreate() {
   const [parseError, setParseError] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [saveNotice, setSaveNotice] = useState('')
   const [products, setProducts] = useState<Product[]>([])
   const [productsLoaded, setProductsLoaded] = useState(false)
 
@@ -1108,6 +1120,14 @@ export function FarmOrderCreate() {
   useEffect(() => {
     let cancelled = false
     void (async () => {
+      // 데모는 라이브 DB 상품을 읽지 않는다.
+      if (demoMode) {
+        if (!cancelled) {
+          setProducts(DEMO_PRODUCTS.filter(isProductOrderable))
+          setProductsLoaded(true)
+        }
+        return
+      }
       const { data } = await supabase
         .from('products')
         .select('*')
@@ -1120,7 +1140,7 @@ export function FarmOrderCreate() {
     return () => {
       cancelled = true
     }
-  }, [farm.id])
+  }, [farm.id, demoMode])
 
   const orderableProducts = useMemo(() => products.filter(isProductOrderable), [products])
 
@@ -1237,7 +1257,9 @@ export function FarmOrderCreate() {
       setDrafts([])
       setIgnoredSpans([])
       setParsedSource('')
-      setParseError(error instanceof Error ? error.message : '주문 메시지 변환에 실패했습니다.')
+      const message = error instanceof Error ? error.message : '주문 메시지 변환에 실패했습니다.'
+      // 횟수 소진은 DemoQuotaExceededDialog 팝업. 인라인은 일반 오류만.
+      if (!isDemoQuotaExceededMessage(message)) setParseError(message)
     } finally {
       setConverting(false)
     }
@@ -1294,8 +1316,19 @@ export function FarmOrderCreate() {
 
   return (
     <>
-      <Header title="직접 추가하기" subtitle={farm.name} showBack backTo={`${basePath}/orders`} />
+      <Header
+        title="직접 추가하기"
+        subtitle={demoMode ? undefined : farm.name}
+        showBack
+        backTo={`${basePath}/orders`}
+      />
       <div className="px-4 py-4 md:px-6 max-w-5xl mx-auto space-y-4">
+        {demoMode ? (
+          <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            데모: 카톡 주문 메시지를 카드로 변환해 볼 수 있습니다. 저장분은 이 브라우저에만
+            남습니다.
+          </p>
+        ) : null}
         <Card className="space-y-3">
           <div>
             <h2 className="text-sm font-semibold text-gray-900">주문 메시지 일괄 입력</h2>
@@ -1425,8 +1458,15 @@ export function FarmOrderCreate() {
         {saveError ? (
           <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{saveError}</p>
         ) : null}
+        {saveNotice ? (
+          <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{saveNotice}</p>
+        ) : null}
         <div className="flex gap-2 justify-end pb-4">
-          <Button type="button" variant="outline" onClick={() => navigate(`${basePath}/orders`)}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => navigate(`${basePath}/orders`)}
+          >
             취소
           </Button>
           <Button
@@ -1449,7 +1489,38 @@ export function FarmOrderCreate() {
               // 서버가 한 트랜잭션으로 넣는다. 실패하면 한 건도 안 들어가므로 카드를 그대로 두고 다시 누르면 된다.
               setSaving(true)
               setSaveError('')
+              setSaveNotice('')
               try {
+                if (demoMode) {
+                  const savedCount = drafts.length
+                  appendDemoFarmOrders(
+                    farm.id,
+                    drafts.map((draft) => ({
+                      id: draft.id,
+                      recipientName: draft.recipientName.trim(),
+                      phone: draft.phone.trim(),
+                      address: draft.address.trim(),
+                      addressDetail: draft.addressDetail.trim(),
+                      zonecode: draft.zonecode.trim(),
+                      product: draft.product.trim(),
+                      productId: draft.productId,
+                      quantity: draft.quantity,
+                      senderName: draft.senderName.trim(),
+                      senderPhone: draft.senderPhone.trim(),
+                      depositorName: resolveDepositorName(draft),
+                      memo: draft.memo.trim(),
+                      unitPrice: draft.unitPrice,
+                    })),
+                  )
+                  setDrafts([])
+                  setParsedSource('')
+                  setIgnoredSpans([])
+                  setMessageText('')
+                  setSaveNotice(
+                    `${savedCount}건을 이 브라우저에 데모 저장했습니다. 주문·입금 메뉴에서 확인할 수 있습니다.`,
+                  )
+                  return
+                }
                 await invokeFunction<{ orders: Array<{ id: string; orderNo: string }> }>(
                   'create-farm-orders',
                   {

@@ -1,4 +1,4 @@
-import { isDevAuthBypass } from './devAuthBypass'
+import { shouldUseViteOrderDevProxy } from './demoOrderCreate'
 import { invokeFunction } from './functions'
 import type { Product } from '../types/models'
 import { isProductOrderable } from '../types/models'
@@ -33,7 +33,7 @@ export async function matchFarmProductsRemote(
   if (queries.length === 0) return []
   if (catalog.length === 0) return queries.map(() => null)
 
-  if (isDevAuthBypass()) {
+  if (shouldUseViteOrderDevProxy()) {
     return matchFarmProductsDev(queries, catalog)
   }
   const data = await invokeFunction<{ productIds?: Array<string | null> }>('match-farm-products', {

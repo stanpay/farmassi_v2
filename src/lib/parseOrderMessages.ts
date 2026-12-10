@@ -1,4 +1,4 @@
-import { isDevAuthBypass } from './devAuthBypass'
+import { shouldUseViteOrderDevProxy } from './demoOrderCreate'
 import { invokeFunction } from './functions'
 import { normalizeParsedOrders, type TextSpan } from './normalizeParsedOrders'
 
@@ -58,7 +58,8 @@ export async function parseOrderMessages(text: string): Promise<{
   orders: ParsedOrderMessage[]
   ignoredSpans: TextSpan[]
 }> {
-  const payload = isDevAuthBypass()
+  // 로컬(토큰 없는 데모·bypass)은 Vite 프록시, 배포 데모는 서버 RPC.
+  const payload = shouldUseViteOrderDevProxy()
     ? await parseOrderMessagesDev(text)
     : await invokeFunction<ParseResponse>('parse-order-messages', { text })
   return normalizeParsedOrders(text, payload.orders ?? [], payload.ignored ?? [])

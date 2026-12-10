@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
 import { API_ERROR_EVENT } from '../../lib/apiClient'
+import { isDemoQuotaExceededMessage } from '../../lib/demoOrderCreate'
 
 /**
  * 통신 실패를 화면 아래에 알린다.
@@ -16,6 +17,8 @@ export function ApiErrorNotice() {
     let hideTimer: number | undefined
     function onError(event: Event) {
       const detail = (event as CustomEvent<string>).detail
+      // 데모 횟수 소진은 중앙 팝업(DemoQuotaExceededDialog)이 담당.
+      if (isDemoQuotaExceededMessage(detail)) return
       setMessage(detail || '요청을 처리하지 못했습니다.')
       window.clearTimeout(hideTimer)
       hideTimer = window.setTimeout(() => setMessage(''), 8000)

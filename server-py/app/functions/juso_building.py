@@ -135,7 +135,7 @@ async def lookup_building(address: str, dong: str) -> dict:
 
 
 async def juso_building(ctx: FnCtx) -> FnResult:
-    if not ctx.user_id:
+    if not ctx.user_id and not ctx.demo_caller:
         return fail("로그인이 필요합니다.", 401)
     road = _road_base(str(ctx.body.get("address") or ""))
     if len(road) < 2:

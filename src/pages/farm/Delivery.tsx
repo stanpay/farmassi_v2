@@ -7,7 +7,9 @@ import { OrderItem } from '../../components/shared/OrderItem'
 import { ShippingPausePanel } from '../../components/shared/ShippingPausePanel'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
+import { DemoFeatureInquiryBanner } from '../../components/demo/DemoFeatureInquiryBanner'
 import { loadDemoFarmOrders } from '../../lib/demoFarmOrders'
+import { isOrderCreateDemoMode } from '../../lib/demoOrderCreate'
 import { useFarmWorkspace } from '../../lib/farmWorkspace'
 import { toOrderListModel, type OrderRow } from '../../lib/orders'
 import { supabase } from '../../lib/supabase'
@@ -24,6 +26,7 @@ function shipmentDemoOrders(farmId: string) {
 
 export function FarmDelivery() {
   const { farm, basePath } = useFarmWorkspace()
+  const demoMode = isOrderCreateDemoMode()
   const [dbOrders, setDbOrders] = useState<OrderRow[]>([])
   const [demoOrders, setDemoOrders] = useState<OrderRow[]>(() => shipmentDemoOrders(farm.id))
   const [pauses, setPauses] = useState<PauseRange[]>([])
@@ -35,6 +38,10 @@ export function FarmDelivery() {
 
   async function loadOrders() {
     setDemoOrders(shipmentDemoOrders(farm.id))
+    if (demoMode) {
+      setDbOrders([])
+      return
+    }
     const { data } = await supabase
       .from('orders')
       .select(ORDER_SELECT)
@@ -45,6 +52,10 @@ export function FarmDelivery() {
   }
 
   useEffect(() => {
+    if (demoMode) {
+      setPauses([])
+      return
+    }
     void (async () => {
       const { data } = await supabase
         .from('shipping_pauses').select('start_date, end_date, reason')
@@ -52,11 +63,11 @@ export function FarmDelivery() {
         .gte('end_date', todayInSeoul())
       setPauses((data as PauseRange[]) ?? [])
     })()
-  }, [farm.id])
+  }, [farm.id, demoMode])
 
   useEffect(() => {
     void loadOrders()
-  }, [farm.id])
+  }, [farm.id, demoMode])
 
   const orders = useMemo(() => {
     const dbIds = new Set(dbOrders.map((row) => row.id))
@@ -91,7 +102,7 @@ export function FarmDelivery() {
         subtitle="우체국 창구소포 엑셀"
         rightElement={
           <div className="flex items-center gap-1.5">
-            <Link to="/admin/shipping-manual">
+            <Link to={demoMode ? `${basePath}/delivery/manual` : '/admin/shipping-manual'}>
               <Button size="sm" variant="outline">
                 <PenLine className="h-4 w-4" />
                 직접작성
@@ -107,6 +118,7 @@ export function FarmDelivery() {
         }
       />
       <div className="px-4 py-4 md:px-6 max-w-5xl mx-auto space-y-4">
+        {demoMode ? <DemoFeatureInquiryBanner /> : null}
         <div className="flex items-center gap-2">
           {([
             ['now', '전체', nowOrders.length],
@@ -131,7 +143,9 @@ export function FarmDelivery() {
             손님이 출고일을 뒤로 미뤄 둔 주문입니다. 그날이 되면 &apos;전체&apos; 로 넘어옵니다.
           </p>
         )}
-        <ShippingPausePanel farmName={farm.name} farms={[{ id: farm.id, name: farm.name }]} />
+        {!demoMode ? (
+          <ShippingPausePanel farmName={farm.name} farms={[{ id: farm.id, name: farm.name }]} />
+        ) : null}
         <div className="space-y-3">
           <Card className="flex flex-wrap items-center justify-between gap-3">
             <div>

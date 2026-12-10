@@ -1,4 +1,4 @@
-import { isDevAuthBypass } from './devAuthBypass'
+import { shouldUseViteOrderDevProxy } from './demoOrderCreate'
 import { invokeFunction } from './functions'
 
 export type EpostAddressResult = {
@@ -10,8 +10,8 @@ export type EpostAddressResult = {
 
 /**
  * 카톡 주소 문구를 기본주소(도로명·번지)와 상세(동·호·아파트명)로 나눈다.
- * 예: "서울 강서구 강서로 532, 103동 801호(가양동 동신아파트)"
- *   → base "서울 강서구 강서로 532" / detail "103동 801호(가양동 동신아파트)"
+ * 예: "테스트시 데모구 가짜길로 8, 샘플빌딩 22층 2201호"
+ *   → base "테스트시 데모구 가짜길로 8" / detail "샘플빌딩 22층 2201호"
  */
 export function splitAddressParts(input: string): { address: string; addressDetail: string } {
   const full = input.replace(/\s+/g, ' ').trim()
@@ -96,7 +96,7 @@ export function buildEpostSearchQuery(address: string): string {
   text = text.replace(/(대로|로|길|리|가)(\d)/g, '$1 $2')
   // 건물번호 뒤에 붙은 건물명: 8하늘아파트 (길·로·동·호는 도로명 일부라 제외)
   text = text.replace(/(\d)(?!동|호|길|로)([가-힣A-Za-z])/g, '$1 $2')
-  // 아파트·건물 표기(+앞쪽 한글/영문 이름)부터는 상세로 제외 — "예림 아너스아파트"
+  // 아파트·건물 표기(+앞쪽 한글/영문 이름)부터는 상세로 제외 — "허구아파트"
   // 도로명·번지(숫자 포함 토큰)는 건드리지 않도록 숫자 없는 이름만 매칭한다.
   text = text.replace(
     /\s+(?:[가-힣A-Za-z]+\s+)*[가-힣A-Za-z]*?(아파트|APT|Apt|빌라|빌딩|타워|오피스텔|주상복합).*$/i,
@@ -162,8 +162,8 @@ export async function searchEpostAddresses(
   query: string,
   options?: { countPerPage?: number; currentPage?: number },
 ): Promise<EpostAddressResult[]> {
-  // 원격 API 가 죽어 있는 로컬 bypass 환경에서는 Vite 프록시를 탄다.
-  if (isDevAuthBypass()) {
+  // 로컬(토큰 없는 데모·bypass)은 Vite 프록시, 배포 데모는 서버 RPC.
+  if (shouldUseViteOrderDevProxy()) {
     return searchEpostAddressesDev(query, options)
   }
   const data = await invokeFunction<{ results?: EpostAddressResult[] }>('epost-address', {
@@ -210,7 +210,7 @@ function leadingSido(address: string): string {
   return SIDO_ALIASES.some(([pattern]) => pattern.test(first)) ? normalizeSido(first) : ''
 }
 
-/** "노원로 22길 71" → "노원로22길 71", "용해로20" → "용해로 20" */
+/** "무지개로 12" → "무지개로12", "방앗간로99" → "방앗간로 99" */
 function roadWithNumber(address: string): string {
   const match = buildEpostSearchQuery(address).match(
     /([가-힣A-Za-z0-9]+(?:대로|로|길)(?:\s*\d+(?:번)?(?:길|로))?)\s+(\d+(?:-\d+)?)/,
@@ -219,8 +219,8 @@ function roadWithNumber(address: string): string {
 }
 
 /**
- * 시·군·구가 바뀌었거나(예: 인천 서구 → 검단구) 틀려서 검색이 안 될 때 쓰는 대체 검색어.
- * 예: "인천 서구 용해로20 …" → ["인천 용해로 20", "용해로 20"]
+ * 시·군·구가 바뀌었거나 틀려서 검색이 안 될 때 쓰는 대체 검색어.
+ * 예: "달나라시 토끼구 방앗간로99 …" → ["달나라시 방앗간로 99", "방앗간로 99"]
  */
 export function buildEpostFallbackQueries(address: string): string[] {
   const road = roadWithNumber(address)
@@ -237,7 +237,7 @@ function sameRoadKey(address: string, result: EpostAddressResult): boolean {
   return !sido || sido === leadingSido(result.roadAddress)
 }
 
-/** 시·도 다음의 시·군·구 이름. 예: "인천 서구 용해로20" → "서구" */
+/** 시·도 다음의 시·군·구 이름. 예: "달나라시 토끼구 방앗간로99" → "토끼구" */
 function districtOf(address: string): string {
   const tokens = address.trim().split(/\s+/)
   const start = leadingSido(address) ? 1 : 0
@@ -246,7 +246,7 @@ function districtOf(address: string): string {
 
 /**
  * 도로명·건물번호는 같은데 시·군·구가 원문과 다른 후보면 두 이름을 돌려준다.
- * 행정구역 변경(예: 인천 서구 → 검단구)일 수 있어 자동 확정하지 않고 확인받는다.
+ * 행정구역이 원문과 다를 수 있어 자동 확정하지 않고 확인받는다.
  */
 export function findDistrictMismatch(
   address: string,

@@ -1,11 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Navigate, Outlet, useParams } from 'react-router-dom'
+import { Link, Navigate, Outlet, useLocation, useParams } from 'react-router-dom'
+import { PenLine, Store } from 'lucide-react'
 import { AppShell } from '../components/layout/AppShell'
 import { PageSpinner } from '../components/ui/Feedback'
 import { farmNavItems } from '../config/farmNav'
 import type { Farm } from '../types/models'
 import { isAutoSmsNative, loadAutoSmsConfig, saveAutoSmsConfig } from './autoSms'
 import { parseAutoSmsStored } from './callbackRules'
+import {
+  DEMO_FARM,
+  DEMO_ORDER_CREATE_PATH,
+  DEMO_STORE_PATH,
+  isOrderCreateDemoMode,
+} from './demoOrderCreate'
+import { ensureDemoFarmWorkspaceSeed } from './demoFarmOrders'
 import { resolveFarmShareText } from './farmShareText'
 import { useAuth } from './auth'
 import { supabase } from './supabase'
@@ -61,6 +69,23 @@ export function AdminFarmLayout() {
   )
 }
 
+/** 공개 `/demo/*` — 농가 어드민 nav + fixture 농가. */
+export function DemoFarmLayout() {
+  useEffect(() => {
+    ensureDemoFarmWorkspaceSeed(DEMO_FARM.id)
+  }, [])
+
+  return (
+    <FarmWorkspaceProvider
+      farm={DEMO_FARM}
+      basePath={DEMO_ORDER_CREATE_PATH}
+      isAdminView={false}
+    >
+      <FarmShell />
+    </FarmWorkspaceProvider>
+  )
+}
+
 function FarmWorkspaceProvider({
   farm: farmProp,
   basePath,
@@ -79,9 +104,13 @@ function FarmWorkspaceProvider({
   }, [farmProp])
 
   const refreshFarm = useCallback(async () => {
+    if (isOrderCreateDemoMode()) {
+      setFarm(farmProp)
+      return
+    }
     const { data } = await supabase.from('farms').select('*').eq('id', farmProp.id).maybeSingle()
     if (data) setFarm(data as Farm)
-  }, [farmProp.id])
+  }, [farmProp])
 
   useEffect(() => {
     if (!isAutoSmsNative()) return
@@ -110,17 +139,45 @@ function FarmWorkspaceProvider({
 
 function FarmShell() {
   const { farm, basePath, isAdminView } = useFarmWorkspace()
-  const navItems = isAdminView
+  const location = useLocation()
+  const isDemo = basePath === DEMO_ORDER_CREATE_PATH
+  const orderCreatePath = `${basePath}/orders/new`
+  const onOrderCreate = location.pathname.replace(/\/+$/, '') === orderCreatePath
+  let navItems = isAdminView
     ? farmNavItems(basePath).filter((item) => !item.to.endsWith('/settings'))
     : farmNavItems(basePath)
+  // 데모는 `/demo` 가 주문 직접작성으로 가므로 대시보드는 `/demo/home`. 스토어는 셸 밖 경로.
+  if (isDemo) {
+    navItems = [
+      ...navItems.map((item) => (item.end ? { ...item, to: `${basePath}/home` } : item)),
+      { to: DEMO_STORE_PATH, label: '스토어', icon: Store },
+    ]
+  }
 
   return (
     <AppShell
       navItems={navItems}
-      roleLabel={isAdminView ? `관리자 · ${farm.name}` : '농가'}
+      roleLabel={isDemo ? '데모 농가' : isAdminView ? `관리자 · ${farm.name}` : '농가'}
       settingsPath={isAdminView ? '/admin/none' : `${basePath}/settings`}
     >
+      {isDemo && !onOrderCreate ? (
+        <div className="border-b border-primary/20 bg-primary px-4 py-2.5 md:px-6">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium text-white/90 sm:text-sm">
+              카톡 주문을 카드로 변환해 등록해 보세요
+            </p>
+            <Link
+              to={orderCreatePath}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-primary hover:bg-white/95 sm:text-sm"
+            >
+              <PenLine className="size-3.5" aria-hidden />
+              주문 직접작성으로 이동
+            </Link>
+          </div>
+        </div>
+      ) : null}
       <Outlet />
     </AppShell>
   )
 }
+

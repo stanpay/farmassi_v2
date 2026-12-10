@@ -184,4 +184,17 @@ Postgres 논리복제 대신 15초 폴링으로 대체했습니다 (`src/lib/api
 `server/.env` 에 들어가는 항목은 `.env.example` 을, 프론트 항목은 `src/vite-env.d.ts` 를
 보면 됩니다. **값은 저장소 어디에도 없습니다.**
 
+### 주문 추가 공개 데모
+
+공개 URL: `/demo` → 주문 직접작성(`/demo/orders/new`)으로 진입하는 농가 어드민 데모.
+
+| 위치 | 변수 | 설명 |
+|---|---|---|
+| 프론트 빌드 | `VITE_ORDER_CREATE_DEMO_TOKEN` | 브라우저가 RPC에 붙이는 Bearer. 없으면 `/demo` 비활성 |
+| API (`server-py`) | `ORDER_CREATE_DEMO_TOKEN` | 위와 **동일** 값. parse/match/epost/juso 만 허용 |
+| API (선택) | `ORDER_CREATE_DEMO_LIMIT_PARSE` | IP당 누적 parse·match 횟수 (기본 10, 재시작 시 초기화) |
+| API (선택) | `ORDER_CREATE_DEMO_LIMIT_ADDRESS` | IP당 누적 epost·juso 횟수 (기본 60, 재시작 시 초기화) |
+
+데모 저장은 DB가 아니라 브라우저 `sessionStorage` 입니다. 자세한 배포 요청은 `doc/demo-order-create-handoff.md`.
+
 운영 중인 기기에서는 `~/FetchAccount/farmassi-secrets/` 에 모아 두었습니다(권한 700).

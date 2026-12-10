@@ -6,6 +6,8 @@
  * 그 코드를 건드리지 않기 위해 문법을 그대로 흉내낸다.
  */
 
+import { isOrderCreateDemoMode, orderCreateDemoToken } from './demoOrderCreate'
+
 const API = import.meta.env.VITE_API_URL ?? 'https://api.shop.lkim.me'
 const TOKEN_KEY = 'farmassi-token'
 
@@ -55,8 +57,21 @@ function announceFailure(message: string) {
   window.dispatchEvent(new CustomEvent(API_ERROR_EVENT, { detail: message }))
 }
 
+/**
+ * `/demo` 는 로그인 여부와 무관하다.
+ * RPC 에는 데모 토큰만 붙이고, JWT 는 쓰지 않는다. `/query`·스토리지는 토큰 없이(그리고 클라에서 차단).
+ * 그 외 경로만 로그인 JWT 를 쓴다.
+ */
+function authBearer(path: string): string | null {
+  if (isOrderCreateDemoMode()) {
+    if (path.startsWith('/rpc/')) return orderCreateDemoToken()
+    return null
+  }
+  return getToken()
+}
+
 async function request(path: string, body?: unknown, method = 'POST'): Promise<any> {
-  const token = getToken()
+  const token = authBearer(path)
   let response: Response
   try {
     response = await fetch(API + path, {
@@ -134,6 +149,20 @@ class Builder implements PromiseLike<Result> {
   maybeSingle() { this.body.single = 'maybe'; return this }
 
   private async run(): Promise<Result> {
+    // 공개 `/demo` 는 라이브 DB 를 읽지도 쓰지도 않는다. fixture·sessionStorage 만.
+    if (isOrderCreateDemoMode()) {
+      if (this.body.op === 'select') {
+        if (this.body.single === 'one' || this.body.single === 'maybe') {
+          return { data: null, error: null }
+        }
+        return {
+          data: [],
+          error: null,
+          ...(this.body.count ? { count: 0 } : {}),
+        }
+      }
+      return { data: null, error: { message: '데모에서는 저장할 수 없습니다.' } }
+    }
     try {
       const payload = await request('/query', this.body)
       return { data: payload.data, error: null, ...(payload.count !== null ? { count: payload.count } : {}) } as Result
@@ -170,6 +199,9 @@ function storageBucket() {
       file: File,
       options?: { contentType?: string; cacheControl?: string; upsert?: boolean },
     ) {
+      if (isOrderCreateDemoMode()) {
+        return { data: null, error: { message: '데모에서는 업로드할 수 없습니다.' } }
+      }
       try {
         await request('/storage/upload', {
           path,
@@ -185,6 +217,9 @@ function storageBucket() {
       return { data: { publicUrl: `${PUBLIC_BASE}/${path}` } }
     },
     async remove(paths: string[]) {
+      if (isOrderCreateDemoMode()) {
+        return { data: null, error: { message: '데모에서는 삭제할 수 없습니다.' } }
+      }
       try {
         for (const path of paths) await request('/storage/delete', { path })
         return { data: null, error: null }

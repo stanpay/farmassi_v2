@@ -12,6 +12,7 @@ import { StatCard } from '../../components/ui/StatCard'
 import { useAuth } from '../../lib/auth'
 import { demoDashboardOrders } from '../../lib/demoDashboardOrders'
 import { loadDemoFarmOrders } from '../../lib/demoFarmOrders'
+import { isOrderCreateDemoMode } from '../../lib/demoOrderCreate'
 import { useFarmWorkspace } from '../../lib/farmWorkspace'
 import { farmDisplayLocation, formatDate, formatPrice } from '../../lib/format'
 import type { OrderRow } from '../../lib/orders'
@@ -25,6 +26,10 @@ export function FarmDashboard() {
 
   useEffect(() => {
     setDemoOrders(loadDemoFarmOrders(farm.id))
+    if (isOrderCreateDemoMode()) {
+      setDbOrders([])
+      return
+    }
     supabase
       .from('orders')
       .select('*, order_items(*)')
@@ -34,6 +39,7 @@ export function FarmDashboard() {
   }, [farm.id])
 
   const liveOrders = useMemo(() => {
+    if (isOrderCreateDemoMode()) return demoOrders
     const dbIds = new Set(dbOrders.map((row) => row.id))
     return [...demoOrders.filter((row) => !dbIds.has(row.id)), ...dbOrders]
   }, [demoOrders, dbOrders])

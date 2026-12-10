@@ -45,7 +45,7 @@ function mapSearchUrl(query: string) {
 
 /**
  * 기본주소(상세 없음)로 대체 검색어 후보를 만든다. 원문 검색어(검색창에 들어가는 값)는 넣지 않는다.
- * 예: "인천 서구 용해로20" → "인천 용해로 20" / "용해로 20"
+ * 예: "달나라시 토끼구 방앗간로99" → "달나라시 방앗간로 99" / "방앗간로 99"
  */
 function buildAddressSearchSuggestions(baseAddress: string): string[] {
   const baseQuery = buildEpostSearchQuery(baseAddress).trim()
