@@ -58,14 +58,16 @@ function announceFailure(message: string) {
 }
 
 /**
- * 로그인 JWT 우선.
- * 데모 토큰은 `/rpc/*`(parse·match·epost·juso) 에만 붙인다. `/query`·스토리지에는 절대 안 붙인다.
+ * `/demo` 는 로그인 여부와 무관하다.
+ * RPC 에는 데모 토큰만 붙이고, JWT 는 쓰지 않는다. `/query`·스토리지는 토큰 없이(그리고 클라에서 차단).
+ * 그 외 경로만 로그인 JWT 를 쓴다.
  */
 function authBearer(path: string): string | null {
-  const jwt = getToken()
-  if (jwt) return jwt
-  if (path.startsWith('/rpc/') && isOrderCreateDemoMode()) return orderCreateDemoToken()
-  return null
+  if (isOrderCreateDemoMode()) {
+    if (path.startsWith('/rpc/')) return orderCreateDemoToken()
+    return null
+  }
+  return getToken()
 }
 
 async function request(path: string, body?: unknown, method = 'POST'): Promise<any> {
