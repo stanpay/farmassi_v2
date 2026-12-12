@@ -91,6 +91,8 @@ export interface Farm {
   is_listed: boolean
   /** 배송 가능 요일 (0=일 … 6=토). 빈 배열이면 설정 안 함. */
   delivery_days: number[]
+  /** 농가 기본 택배사 (Delivery Tracker carrierId). 송장 엑셀 양식을 정한다. */
+  carrier_id: string
   /** 농가 일일 주문 수량 한도. 넘어도 주문은 받고 화면 경고만. */
   daily_qty_limit: number
   created_at: string

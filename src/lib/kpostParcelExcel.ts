@@ -196,6 +196,11 @@ export async function downloadKpostParcelExcel(orders: OrderRow[], farmName = '�
     })
   })
 
+  await saveWorkbook(workbook, farmName)
+}
+
+/** farmassi_{농가명}_{택배사}_{날짜시간}.xlsx 로 내려받는다. 우체국은 쓰던 파일명대로 택배사를 적지 않는다. */
+export async function saveWorkbook(workbook: Workbook, farmName: string, carrierLabel?: string) {
   const buffer = await workbook.xlsx.writeBuffer()
   const blob = new Blob([buffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -204,7 +209,8 @@ export async function downloadKpostParcelExcel(orders: OrderRow[], farmName = '�
   const link = document.createElement('a')
   link.href = url
   const { date, time } = fileStampParts()
-  link.download = `farmassi_${sanitizeFarmName(farmName)}_${date}${time}.xlsx`
+  const carrier = carrierLabel ? `_${carrierLabel}` : ''
+  link.download = `farmassi_${sanitizeFarmName(farmName)}${carrier}_${date}${time}.xlsx`
   link.click()
   URL.revokeObjectURL(url)
 }

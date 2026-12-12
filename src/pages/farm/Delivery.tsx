@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { History, PenLine } from 'lucide-react'
 import { Header } from '../../components/layout/Header'
-import { KpostParcelExport } from '../../components/shared/KpostParcelExport'
+import { ParcelExcelExport } from '../../components/shared/ParcelExcelExport'
 import { OrderItem } from '../../components/shared/OrderItem'
 import { ShippingPausePanel } from '../../components/shared/ShippingPausePanel'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { DemoFeatureInquiryBanner } from '../../components/demo/DemoFeatureInquiryBanner'
+import { CARRIER_NAME, DEFAULT_CARRIER_ID } from '../../lib/carriers'
 import { loadDemoFarmOrders } from '../../lib/demoFarmOrders'
 import { isOrderCreateDemoMode } from '../../lib/demoOrderCreate'
 import { useFarmWorkspace } from '../../lib/farmWorkspace'
@@ -99,7 +100,7 @@ export function FarmDelivery() {
     <>
       <Header
         title="송장"
-        subtitle="우체국 창구소포 엑셀"
+        subtitle={`${CARRIER_NAME[farm.carrier_id] ?? CARRIER_NAME[DEFAULT_CARRIER_ID]} 접수 엑셀`}
         rightElement={
           <div className="flex items-center gap-1.5">
             <Link to={demoMode ? `${basePath}/delivery/manual` : '/admin/shipping-manual'}>
@@ -152,9 +153,9 @@ export function FarmDelivery() {
               <h3 className="font-semibold">{farm.name}</h3>
               <p className="text-sm text-muted">출고 대기 {visible.length}건</p>
             </div>
-            <KpostParcelExport
+            <ParcelExcelExport
               orders={visible}
-              farmName={farm.name}
+              farm={farm}
               onUpdated={() => void loadOrders()}
               pausedReason={pausedReason}
             />
