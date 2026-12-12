@@ -129,6 +129,28 @@ const PLACEHOLDER_MESSAGES = `오후 7:41 햇살과원 사장님 별나라시 �
 오후 7:45 햇살과원 사장님 별나라3키로2박스    달나라3킨로 한박스    테스트시  포도  3키로하나
 오후 7:48 햇살과원 사장님 별나라010   2000  0003전화번호`
 
+/** 데모 전용 — 실주문 형식 유지, 이름·전화번호만 가명 (닉네임 제외) */
+const DEMO_EXAMPLE_MESSAGES = `오후 7:41 서울시 노원구 노원로 22길 71 건영3차아파트 302동 506호 01744 김철수
+오후 7:41 이영희
+010-2345-6789
+인천 서구 용해로20
+힐스테이트 검단포레스트APT
+104동 2504호
+오후 7:43 서울 강서구 강서로 532, 103동 801호(가양동 동신아파트)
+박영수
+010-3456-7890
+포도 5kg 1개 월요일 28일 보내주세요
+보내는사람-최민수
+010-4567-8901
+오후 7:43 서울 강서구 강서로 532, 103동 801호(가양동 동신아파트)
+박영수
+010-3456-7890
+포도 5kg 1개 월요일 28일 보내주세요
+보내는사람-최민수
+010-4567-8901
+오후 7:45 노윈구3키로2박스    인천3킨로 한박스    강서구  포도  5키로하나
+오후 7:48 노윈구010   2345  6789전화번호`
+
 const FIELD_META: Record<FieldKey, { label: string; className: string }> = {
   recipientName: { label: '수령인', className: 'bg-sky-200 text-sky-950' },
   phone: { label: '연락처', className: 'bg-emerald-200 text-emerald-950' },
@@ -1357,6 +1379,20 @@ export function FarmOrderCreate() {
             <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{parseError}</p>
           ) : null}
           <div className="flex flex-wrap gap-2 justify-end">
+            {demoMode ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={converting}
+                onClick={() => {
+                  setMessageText(DEMO_EXAMPLE_MESSAGES)
+                  if (parseError) setParseError('')
+                }}
+              >
+                예시메시지(더미 데이터) 넣어보기
+              </Button>
+            ) : null}
             <Button
               type="button"
               size="sm"
