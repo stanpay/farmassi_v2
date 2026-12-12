@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom'
 import { ClipboardPen, History, PenLine } from 'lucide-react'
 import { AppShell } from '../../components/layout/AppShell'
 import { Header } from '../../components/layout/Header'
-import { KpostParcelExport } from '../../components/shared/KpostParcelExport'
 import { OrderItem } from '../../components/shared/OrderItem'
 import { OrderStatusSelect } from '../../components/shared/OrderStatusSelect'
+import { ParcelExcelExport } from '../../components/shared/ParcelExcelExport'
 import { mergePauseFarms, ShippingPausePanel } from '../../components/shared/ShippingPausePanel'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
@@ -14,6 +14,7 @@ import { groupOrdersByFarm, toOrderListModel, unwrapFarm, type OrderRow } from '
 import { CARRIER_NAME } from '../../lib/carriers'
 import { formatDateTime } from '../../lib/format'
 import { formatSeconds } from '../../lib/timeFormat'
+import type { ParcelFarm } from '../../lib/parcelExcel'
 import { supabase } from '../../lib/supabase'
 import { useOrderDeliveryPlan } from '../../lib/useOrderDeliveryPlan'
 import { pauseCovering, pauseMessage, todayInSeoul, type PauseRange } from '../../lib/deliveryEstimate'
@@ -23,7 +24,12 @@ import type { RecentOrder } from './OrderNoCombobox'
 import { RegisterTrackingDialog } from './RegisterTrackingDialog'
 
 const ORDER_SELECT =
-  '*, order_items(*, product:products(parcel_weight_kg, parcel_volume_cm, parcel_content_code, parcel_delivery_type)), farms(name, slug), shipments(*)'
+  '*, order_items(*, product:products(parcel_weight_kg, parcel_volume_cm, parcel_content_code, parcel_delivery_type)), farms(name, slug, carrier_id, phone, mobile_phone, address, address_detail, address_zonecode), shipments(*)'
+
+/** 주문에 딸려 온 농가 정보 (ORDER_SELECT). 엑셀 양식과 보내는 분 칸에 쓴다. */
+function parcelFarm(order: OrderRow): ParcelFarm {
+  return unwrapFarm(order.farms) as unknown as ParcelFarm
+}
 
 /** 주문의 살아 있는 송장 (취소 제외, 최근 것). */
 function liveShipment(order: OrderRow): Shipment | null {
@@ -172,7 +178,7 @@ export function AdminShipments() {
     <AppShell navItems={adminNavItems} roleLabel="관리자" settingsPath="/admin/none">
       <Header
         title="송장"
-        subtitle="농가별 우체국 창구소포 엑셀"
+        subtitle="농가별 택배사 접수 엑셀"
         rightElement={
           <div className="flex items-center gap-1.5">
             <Link to="/admin/shipping-manual">
@@ -245,11 +251,13 @@ export function AdminShipments() {
             <Card className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="font-semibold">{group.name}</h3>
-                <p className="text-sm text-muted">출고 대기 {group.orders.length}건</p>
+                <p className="text-sm text-muted">
+                  출고 대기 {group.orders.length}건 · {CARRIER_NAME[parcelFarm(group.orders[0]).carrier_id]}
+                </p>
               </div>
-              <KpostParcelExport
+              <ParcelExcelExport
                 orders={tab === 'all' ? group.orders.filter((order) => !isLater(order, today)) : group.orders}
-                farmName={group.name}
+                farm={parcelFarm(group.orders[0])}
                 onUpdated={() => void loadOrders()}
                 pausedReason={(() => {
                   // 정지 기간에는 송장을 만들지 않는다. 송장 자동화가 없으므로

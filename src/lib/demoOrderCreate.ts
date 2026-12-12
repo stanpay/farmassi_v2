@@ -95,6 +95,7 @@ export const DEMO_FARM: Farm = {
   is_active: true,
   is_listed: false,
   delivery_days: [],
+  carrier_id: 'kr.epost',
   daily_qty_limit: 0,
   created_at: DEMO_TS,
   updated_at: DEMO_TS,

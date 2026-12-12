@@ -3,24 +3,27 @@ import { useState } from 'react'
 import { Button } from '../ui/Button'
 import { ErrorText } from '../ui/Feedback'
 import { isDemoFarmOrderId, updateDemoFarmOrderStatus } from '../../lib/demoFarmOrders'
-import { downloadKpostParcelExcel, ordersMissingZonecode } from '../../lib/kpostParcelExcel'
+import { CARRIER_NAME, DEFAULT_CARRIER_ID } from '../../lib/carriers'
+import { ordersMissingZonecode } from '../../lib/kpostParcelExcel'
+import { downloadParcelExcel, type ParcelFarm } from '../../lib/parcelExcel'
 import type { OrderRow } from '../../lib/orders'
 import { supabase } from '../../lib/supabase'
 
-interface KpostParcelExportProps {
+interface ParcelExcelExportProps {
   orders: OrderRow[]
-  /** 파일명 farmassi_{농가명}_{날짜시간}.xlsx 에 쓰인다 */
-  farmName?: string
+  /** 이 농가의 기본 택배사 양식으로 만든다. 보내는 분 칸에도 쓰인다. */
+  farm: ParcelFarm
   /** 입금완료 → 송장 발급 완료(packing) 반영 뒤 목록 갱신 */
   onUpdated?: () => void
   /** 배송 일시정지 중이면 사유. 있으면 내보내기를 막는다. */
   pausedReason?: string | null
 }
 
-export function KpostParcelExport({ orders, farmName, onUpdated, pausedReason }: KpostParcelExportProps) {
+export function ParcelExcelExport({ orders, farm, onUpdated, pausedReason }: ParcelExcelExportProps) {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const carrierId = farm.carrier_id || DEFAULT_CARRIER_ID
   const missingZip = ordersMissingZonecode(orders)
 
   return (
@@ -30,7 +33,7 @@ export function KpostParcelExport({ orders, farmName, onUpdated, pausedReason }:
       )}
       {missingZip.length > 0 && (
         <p className="text-xs text-amber-700">
-          우편번호가 없는 주문이 {missingZip.length}건 있습니다. 우체국 주소검증에서 실패할 수 있습니다.
+          우편번호가 없는 주문이 {missingZip.length}건 있습니다. {CARRIER_NAME[carrierId] ?? '택배사'} 접수에서 실패할 수 있습니다.
         </p>
       )}
       <ErrorText>{error}</ErrorText>
@@ -42,7 +45,7 @@ export function KpostParcelExport({ orders, farmName, onUpdated, pausedReason }:
           setMessage('')
           setBusy(true)
           try {
-            await downloadKpostParcelExcel(orders, farmName)
+            await downloadParcelExcel(orders, farm)
             const paidOrders = orders.filter((order) => order.status === 'paid')
             // 세션 더미 주문은 API 없이 로컬만 입금완료 → 송장 발급 완료
             for (const order of paidOrders) {
