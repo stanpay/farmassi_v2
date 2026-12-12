@@ -18,6 +18,8 @@ interface OrderItemProps {
 }
 
 export function OrderItem({ order, selected, onSelect, extra, maskSensitive = false }: OrderItemProps) {
+  const plan = order.deliveryPlan
+  const shipDate = plan?.shipDate ?? order.requestedShipDate
   return (
     <Card className={selected ? 'ring-2 ring-primary' : ''}>
       <div className="flex items-start gap-3">
@@ -102,10 +104,18 @@ export function OrderItem({ order, selected, onSelect, extra, maskSensitive = fa
               </a>
             )
           )}
-          {order.requestedShipDate && (
-            <p className="mt-2 flex items-center gap-1.5 text-sm font-medium text-gray-900">
+          {shipDate && (
+            <p className="mt-2 flex flex-wrap items-center gap-x-1.5 text-sm font-medium text-gray-900">
               <CalendarDays className="h-3.5 w-3.5 shrink-0 text-primary" />
-              출고일 {formatYmd(order.requestedShipDate)}
+              <span>출고일 {formatYmd(shipDate)}</span>
+              {plan && (
+                <>
+                  <span>· 도착 예정 {formatYmd(plan.arrivalDate)}</span>
+                  <span className="text-xs font-normal text-muted">
+                    {plan.chosen ? '날짜 지정' : '지정 안 함 · 가장 빠른 날'}
+                  </span>
+                </>
+              )}
             </p>
           )}
           {order.memo && (
