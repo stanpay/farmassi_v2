@@ -5,7 +5,7 @@ import { ErrorText } from '../ui/Feedback'
 import { isDemoFarmOrderId, updateDemoFarmOrderStatus } from '../../lib/demoFarmOrders'
 import { downloadKpostParcelExcel, ordersMissingZonecode } from '../../lib/kpostParcelExcel'
 import type { OrderRow } from '../../lib/orders'
-// import { supabase } from '../../lib/supabase'
+import { supabase } from '../../lib/supabase'
 
 interface KpostParcelExportProps {
   orders: OrderRow[]
@@ -50,22 +50,24 @@ export function KpostParcelExport({ orders, farmName, onUpdated, pausedReason }:
                 updateDemoFarmOrderStatus(order.farm_id, order.id, 'packing')
               }
             }
-            // TODO(recording): 백엔드 꺼진 테스트 녹화용 — 서버 상태 갱신 임시 비활성
-            // (켜면 "서버에 연결하지 못했습니다" 토스트가 뜬다)
-            // const realIds = paidOrders.filter((order) => !isDemoFarmOrderId(order.id)).map((order) => order.id)
-            // if (realIds.length > 0) {
-            //   const results = await Promise.all(
-            //     realIds.map((id) => supabase.from('orders').update({ status: 'packing' }).eq('id', id)),
-            //   )
-            //   const failed = results.find((result) => result.error)
-            //   if (failed?.error) throw new Error(failed.error.message)
-            // }
+            const realIds = paidOrders.filter((order) => !isDemoFarmOrderId(order.id)).map((order) => order.id)
+            // 아직 입금완료인 주문만 바꾼다. 목록을 띄워 둔 사이 취소된 주문을 되살리지 않는다.
+            const results = await Promise.all(
+              realIds.map((id) =>
+                supabase.from('orders').update({ status: 'packing' }).eq('id', id).eq('status', 'paid').select('id'),
+              ),
+            )
+            const changed =
+              paidOrders.length - realIds.length + results.filter((r) => !r.error && (r.data ?? []).length > 0).length
             if (paidOrders.length > 0) onUpdated?.()
             setMessage(
-              paidOrders.length > 0
-                ? `${orders.length}건 엑셀을 다운로드했습니다. ${paidOrders.length}건을 송장 발급 완료로 변경했습니다.`
+              changed > 0
+                ? `${orders.length}건 엑셀을 다운로드했습니다. ${changed}건을 송장 발급 완료로 변경했습니다.`
                 : `${orders.length}건 엑셀을 다운로드했습니다.`,
             )
+            if (changed < paidOrders.length) {
+              setError(`${paidOrders.length - changed}건은 송장 발급 완료로 바꾸지 못했습니다. 주문 상태를 확인해주세요.`)
+            }
           } catch (err) {
             setError(err instanceof Error ? err.message : '엑셀을 만들지 못했습니다.')
           } finally {
