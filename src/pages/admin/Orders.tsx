@@ -6,6 +6,7 @@ import { OrderItem } from '../../components/shared/OrderItem'
 import { OrderStatusFilterChips, type StatusFilterId } from '../../components/shared/OrderStatusFilterChips'
 import { adminNavItems } from '../../config/adminNav'
 import { statusLabels } from '../../lib/orderStatus'
+import { orderDeliveryPlan, type FarmSchedule } from '../../lib/orderDeliveryPlan'
 import { farmsFromOrders, groupOrdersByFarm, toOrderListModel, type OrderRow } from '../../lib/orders'
 import { notifyOrderStatusAlimtalk } from '../../lib/alimtalk'
 import { supabase } from '../../lib/supabase'
@@ -15,6 +16,8 @@ export function AdminOrders() {
   const [orders, setOrders] = useState<OrderRow[]>([])
   const [farmId, setFarmId] = useState<string | 'all'>('all')
   const [status, setStatus] = useState<StatusFilterId>('all')
+  const [schedules, setSchedules] = useState<Map<string, FarmSchedule> | null>(null)
+  const [holidays, setHolidays] = useState<Set<string>>(new Set())
 
   async function load() {
     const { data } = await supabase
@@ -24,8 +27,29 @@ export function AdminOrders() {
     setOrders((data as OrderRow[]) ?? [])
   }
 
+  // 배송일 계산에 쓰는 농가별 배송 요일·정지 기간과 공휴일. 지난 주문도 세므로 지난 것까지 읽는다.
+  async function loadSchedules() {
+    const [farmRes, pauseRes, holidayRes] = await Promise.all([
+      supabase.from('farms').select('id, delivery_days'),
+      supabase.from('shipping_pauses').select('farm_id, start_date, end_date'),
+      supabase.from('holidays').select('holiday_date'),
+    ])
+    // 하나라도 못 읽으면 틀린 날짜가 나온다. 그때는 계산한 날짜를 보여주지 않는다.
+    if (farmRes.error || pauseRes.error || holidayRes.error) return
+    const map = new Map<string, FarmSchedule>()
+    for (const farm of (farmRes.data ?? []) as { id: string; delivery_days: number[] | null }[]) {
+      map.set(farm.id, { days: farm.delivery_days ?? [], pauses: [] })
+    }
+    for (const pause of (pauseRes.data ?? []) as { farm_id: string; start_date: string; end_date: string }[]) {
+      map.get(pause.farm_id)?.pauses.push(pause)
+    }
+    setHolidays(new Set(((holidayRes.data ?? []) as { holiday_date: string }[]).map((row) => row.holiday_date)))
+    setSchedules(map)
+  }
+
   useEffect(() => {
     void load()
+    void loadSchedules()
   }, [])
 
   const farms = useMemo(() => farmsFromOrders(orders), [orders])
@@ -65,7 +89,10 @@ export function AdminOrders() {
             {group.orders.map((order) => (
               <OrderItem
                 key={order.id}
-                order={toOrderListModel(order)}
+                order={{
+                  ...toOrderListModel(order),
+                  deliveryPlan: schedules && orderDeliveryPlan(order, schedules.get(order.farm_id), holidays),
+                }}
                 extra={
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     {/*

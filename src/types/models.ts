@@ -190,6 +190,8 @@ export interface Order {
   shipping_fee: number
   /** 손님이 고른 출고일. null 이면 가장 이른 출고일에 나간다. */
   requested_ship_date: string | null
+  /** 입금완료가 된 시각. 이 값이 생기기 전 주문은 null */
+  paid_at?: string | null
   created_at: string
   updated_at: string
 }
