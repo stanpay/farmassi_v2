@@ -5,7 +5,7 @@ import { Header } from '../../components/layout/Header'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
-import { Input, Textarea } from '../../components/ui/Field'
+import { Input, Select, Textarea } from '../../components/ui/Field'
 import { DeliveryDaysField } from '../../components/shared/DeliveryDaysField'
 import { normalizeDeliveryDays } from '../../lib/deliveryDays'
 import { PhoneField } from '../../components/ui/PhoneField'
@@ -29,6 +29,7 @@ import { AccountQrDownloadButton } from '../../components/shared/AccountQrDownlo
 import { BankdaAccountLink } from '../../components/shared/BankdaAccountLink'
 import { FarmSharePreview } from '../../components/shared/FarmSharePreview'
 import { adminNavItems } from '../../config/adminNav'
+import { DEFAULT_CARRIER_ID, FARM_CARRIERS } from '../../lib/carriers'
 import { kakaoChannelHref, safeHttpUrl } from '../../lib/format'
 import { farmLandingPath, resolveFarmShareText } from '../../lib/farmShareText'
 import { toSlug } from '../../lib/slug'
@@ -59,6 +60,7 @@ interface FarmForm {
   member_ids: string[]
   is_active: boolean
   delivery_days: number[]
+  carrier_id: string
 }
 
 const emptyForm: FarmForm = {
@@ -82,6 +84,7 @@ const emptyForm: FarmForm = {
   member_ids: [],
   is_active: true,
   delivery_days: [],
+  carrier_id: DEFAULT_CARRIER_ID,
 }
 
 const RESERVED_SLUGS = new Set([
@@ -118,6 +121,19 @@ function uniqueSlug(name: string, taken: Set<string>, current?: string) {
 }
 
 
+
+/** 농가 기본 택배사. 송장 엑셀이 이 택배사 접수 양식으로 나온다. */
+function FarmCarrierSelect({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  return (
+    <Select label="택배사 (송장 엑셀 양식)" value={value} onChange={(e) => onChange(e.target.value)}>
+      {FARM_CARRIERS.map((carrier) => (
+        <option key={carrier.id} value={carrier.id}>
+          {carrier.name}
+        </option>
+      ))}
+    </Select>
+  )
+}
 
 /** 농가 연결(farm_members) 한 줄. 권한의 근거다 — owner_user_id 는 대표 표시용. */
 interface FarmMemberRow {
@@ -290,6 +306,7 @@ export function AdminFarms() {
         account_number: form.account_number.trim(),
         account_holder: form.account_holder.trim(),
         delivery_days: form.delivery_days,
+        carrier_id: form.carrier_id,
         is_active: form.is_active,
       })
       .select('id')
@@ -504,6 +521,10 @@ export function AdminFarms() {
               value={form.delivery_days}
               onChange={(delivery_days) => setForm((prev) => ({ ...prev, delivery_days }))}
             />
+            <FarmCarrierSelect
+              value={form.carrier_id}
+              onChange={(carrier_id) => setForm((prev) => ({ ...prev, carrier_id }))}
+            />
             <BankField
               value={form.bank_name}
               onChange={(bank_name) => setForm((prev) => ({ ...prev, bank_name }))}
@@ -667,6 +688,10 @@ export function AdminFarms() {
                   value={editing.delivery_days ?? []}
                   onChange={(delivery_days) => setEditing({ ...editing, delivery_days })}
                 />
+                <FarmCarrierSelect
+                  value={editing.carrier_id}
+                  onChange={(carrier_id) => setEditing({ ...editing, carrier_id })}
+                />
                 <BankField
                   value={editing.bank_name}
                   onChange={(bank_name) => setEditing({ ...editing, bank_name })}
@@ -746,6 +771,7 @@ export function AdminFarms() {
                             account_number: editing.account_number.trim(),
                             account_holder: editing.account_holder,
                             delivery_days: normalizeDeliveryDays(editing.delivery_days),
+                            carrier_id: editing.carrier_id,
                           })
                           .eq('id', farm.id)
                         if (updateError) {
