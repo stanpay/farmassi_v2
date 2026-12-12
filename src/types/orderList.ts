@@ -11,6 +11,8 @@ export interface OrderListModel {
   orderDate: string
   /** 고른 출고일(YYYY-MM-DD). 고르지 않았으면 null — 가장 이른 출고일에 나간다. */
   requestedShipDate?: string | null
+  /** 출고일·도착 예정일. 고르지 않은 주문도 계산해서 보여줄 화면(관리자 주문)만 넣는다. */
+  deliveryPlan?: { shipDate: string; arrivalDate: string; chosen: boolean } | null
   trackingNumber?: string | null
   memo?: string | null
   orderNo?: string
