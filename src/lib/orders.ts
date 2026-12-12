@@ -93,6 +93,7 @@ export function toOrderListModel(
     address: fullAddress(order.address, order.address_detail, order.zonecode),
     status: order.status,
     orderDate: formatDateTime(order.created_at),
+    requestedShipDate: order.requested_ship_date,
     memo: order.request_memo,
     orderNo: order.order_no,
     trackingNumber: order.shipments?.[0]?.tracking_number,
