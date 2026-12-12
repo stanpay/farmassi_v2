@@ -5,8 +5,8 @@ export function farmNavItems(basePath: string): NavItem[] {
   return [
     { to: basePath, label: '대시보드', icon: LayoutDashboard, end: true },
     { to: `${basePath}/products`, label: '상품', icon: Boxes },
-    { to: `${basePath}/orders`, label: '주문', icon: Package },
     { to: `${basePath}/customers`, label: '고객', icon: Users },
+    { to: `${basePath}/orders`, label: '주문', icon: Package },
     { to: `${basePath}/deposits`, label: '입금', icon: CreditCard },
     { to: `${basePath}/delivery`, label: '송장', icon: Truck },
     { to: `${basePath}/auto-sms`, label: '자동문자', icon: MessageSquareText },
