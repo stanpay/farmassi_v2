@@ -14,6 +14,7 @@ import { CARRIER_NAME } from '../../lib/carriers'
 import { formatDateTime } from '../../lib/format'
 import { formatSeconds } from '../../lib/timeFormat'
 import { supabase } from '../../lib/supabase'
+import { useOrderDeliveryPlan } from '../../lib/useOrderDeliveryPlan'
 import { pauseCovering, pauseMessage, todayInSeoul, type PauseRange } from '../../lib/deliveryEstimate'
 import type { Shipment } from '../../types/models'
 import { AlimtalkSendDialog } from './AlimtalkSendDialog'
@@ -90,6 +91,7 @@ function toPickable(order: OrderRow): RecentOrder {
 export function AdminShipments() {
   const [orders, setOrders] = useState<OrderRow[]>([])
   const [pauses, setPauses] = useState<Record<string, PauseRange[]>>({})
+  const deliveryPlan = useOrderDeliveryPlan()
   /**
    * 손님이 출고일을 뒤로 미룬 주문은 그날이 될 때까지 섞이면 안 된다.
    * 기본은 '현재' — 지금 접수할 것만 보인다.
@@ -238,7 +240,7 @@ export function AdminShipments() {
             {group.orders.map((order) => (
               <OrderItem
                 key={order.id}
-                order={toOrderListModel(order)}
+                order={{ ...toOrderListModel(order), deliveryPlan: deliveryPlan(order) }}
                 extra={<TrackingLine shipment={liveShipment(order)} />}
               />
             ))}
@@ -250,7 +252,7 @@ export function AdminShipments() {
             .map((order) => (
               <OrderItem
                 key={order.id}
-                order={toOrderListModel(order)}
+                order={{ ...toOrderListModel(order), deliveryPlan: deliveryPlan(order) }}
                 extra={
                   <>
                     <TrackingLine shipment={liveShipment(order)} />
