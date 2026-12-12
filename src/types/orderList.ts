@@ -9,6 +9,8 @@ export interface OrderListModel {
   address: string
   status: OrderStatus
   orderDate: string
+  /** 고른 출고일(YYYY-MM-DD). 고르지 않았으면 null — 가장 이른 출고일에 나간다. */
+  requestedShipDate?: string | null
   trackingNumber?: string | null
   memo?: string | null
   orderNo?: string

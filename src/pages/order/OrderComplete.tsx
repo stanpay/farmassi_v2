@@ -7,6 +7,7 @@ import { DepositGuide } from '../../components/shared/DepositGuide'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { PageSpinner } from '../../components/ui/Feedback'
+import { formatYmd } from '../../lib/deliveryEstimate'
 import { formatPrice } from '../../lib/format'
 import { kakaoPixelPurchase } from '../../lib/kakaoPixel'
 import { supabase } from '../../lib/supabase'
@@ -95,6 +96,9 @@ export function OrderComplete() {
               <span>합계</span>
               <span className="text-primary">{formatPrice(order.total_amount)}</span>
             </div>
+            {order.requested_ship_date && (
+              <p className="mt-2 text-sm text-gray-700">출고일: {formatYmd(order.requested_ship_date)}</p>
+            )}
           </Card>
 
           <Link to={`/me/orders/${order.id}`} className="block">
