@@ -46,6 +46,7 @@
 | `is_listed` | boolean | 아니오 | `true` | 메인 농가 목록 노출 여부. false 여도 slug 주소로는 접속된다. |
 | `delivery_days` | smallint[] | 아니오 | `'{}'::smallint[]` | 배송 가능 요일 (0=일 … 6=토). 빈 배열이면 설정 안 함. |
 | `daily_qty_limit` | integer | 아니오 | `100` | 농가 일일 주문 수량 한도. 넘어도 주문은 받고 화면 경고만 한다. |
+| `carrier_id` | text | 아니오 | `'kr.epost'` | 농가 기본 택배사. 송장 엑셀 양식을 정한다. 엑셀은 우체국·한진만 있다 (`src/lib/parcelExcel`). |
 
 ## 외래키
 
@@ -55,6 +56,7 @@
 
 ## 제약
 
+- `farms_carrier_id_check` — `carrier_id IN ('kr.epost', 'kr.cjlogistics', 'kr.hanjin', 'kr.coupangls')`
 - `farms_daily_qty_limit_check` — `CHECK ((daily_qty_limit >= 1))`
 - `farms_delivery_days_check` — `CHECK (((delivery_days <@ ARRAY[(0)::smallint, (1)::smallint, (2)::smallint, (3)::smallint, (4)::smallint, (5)::smallint, (6)::smallint]) AND (array_length(delivery_days, 1) IS DISTINCT FROM 0)))`
 - `farms_landing_blocks_is_array` — `CHECK ((jsonb_typeof(landing_blocks) = 'array'::text))`
