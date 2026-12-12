@@ -26,7 +26,7 @@ from typing import Any
 import asyncpg
 import httpx
 
-from .delivery_estimate import KST, arrival_date, format_ymd, ship_date
+from .delivery_estimate import KST, _to_date, arrival_date, format_ymd, ship_date
 
 SEND_URL = "https://kakaoapi.aligo.in/akv10/alimtalk/send/"
 
@@ -368,7 +368,9 @@ async def _estimated_arrival(conn: asyncpg.Connection, order: dict[str, Any]) ->
     if isinstance(days, str):
         days = json.loads(days)
     earliest = ship_date(days, [dict(p) for p in pauses], today, holidays)
-    chosen = order.get("requested_ship_date")
+    # date 컬럼은 'YYYY-MM-DD' 문자열로 온다(db.py 코덱). 날짜로 바꿔야 earliest 와 비교된다.
+    requested = order.get("requested_ship_date")
+    chosen = _to_date(requested) if requested else None
     ship = chosen if chosen and earliest and chosen >= earliest else earliest
     if not ship:
         return "농가에서 따로 안내드릴게요"
@@ -454,7 +456,27 @@ async def notify_order(conn: asyncpg.Connection, kind: str, order_id: str) -> di
             order_id=payload["order_id"], user_id=payload["user_id"], farm_id=payload["farm_id"])
     except Exception as error:  # noqa: BLE001
         print("주문 알림톡 실패", kind, order_id, error)
+        await _log_prepare_failure(conn, kind, order_id, error)
         return {"sent": False, "error": str(error)}
+
+
+async def _log_prepare_failure(conn: asyncpg.Connection, kind: str, order_id: str,
+                               error: Exception) -> None:
+    """보낼 내용을 만들다 난 오류도 실패로 남긴다. 기록이 없으면 로그 화면에도 안 보이고
+    관리자 알림도 안 가서 아무도 모른다 (12/11 FA20261211-3J8X).
+    """
+    if kind not in ORDER_KINDS or not (os.environ.get("ALIGO_API_KEY") or "").strip():
+        return
+    try:
+        order = await conn.fetchrow(
+            "select farm_id, customer_id from public.orders where id = $1", order_id)
+    except Exception as lookup_error:  # noqa: BLE001
+        print("알림톡 기록 실패", lookup_error)
+        return
+    if order:
+        await _log(conn, kind=kind, order_id=order_id, user_id=order["customer_id"],
+                   farm_id=order["farm_id"], tpl_code=template_code(kind), sent=False,
+                   response={"error": str(error)}, fail_reason=f"발송 준비 오류: {error}")
 
 
 async def notify_order_done(conn: asyncpg.Connection, order_id: str) -> dict[str, Any]:
