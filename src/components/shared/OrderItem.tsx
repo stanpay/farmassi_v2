@@ -1,6 +1,7 @@
-import { ChevronDown, MessageSquare, Phone } from 'lucide-react'
+import { CalendarDays, ChevronDown, MessageSquare, Phone } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { OrderListModel } from '../../types/orderList'
+import { formatYmd } from '../../lib/deliveryEstimate'
 import { formatPrice } from '../../lib/format'
 import { maskAddress, maskPersonName, maskPhone } from '../../lib/privacy'
 import { statusColors, statusLabels } from '../../lib/orderStatus'
@@ -100,6 +101,12 @@ export function OrderItem({ order, selected, onSelect, extra, maskSensitive = fa
                 {order.customerPhone}
               </a>
             )
+          )}
+          {order.requestedShipDate && (
+            <p className="mt-2 flex items-center gap-1.5 text-sm font-medium text-gray-900">
+              <CalendarDays className="h-3.5 w-3.5 shrink-0 text-primary" />
+              출고일 {formatYmd(order.requestedShipDate)}
+            </p>
           )}
           {order.memo && (
             <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-sm text-amber-900">

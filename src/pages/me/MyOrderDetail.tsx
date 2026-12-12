@@ -6,6 +6,7 @@ import { DepositGuide } from '../../components/shared/DepositGuide'
 import { Card } from '../../components/ui/Card'
 import { Badge } from '../../components/ui/Badge'
 import { PageSpinner } from '../../components/ui/Feedback'
+import { formatYmd } from '../../lib/deliveryEstimate'
 import { formatPrice, fullAddress } from '../../lib/format'
 import { statusLabels } from '../../lib/orderStatus'
 import { supabase } from '../../lib/supabase'
@@ -84,6 +85,9 @@ export function MyOrderDetail() {
             <p className="mt-1 text-sm text-muted">
               {fullAddress(order.address, order.address_detail, order.zonecode)}
             </p>
+            {order.requested_ship_date && (
+              <p className="mt-2 text-sm">출고일: {formatYmd(order.requested_ship_date)}</p>
+            )}
             {order.request_memo && <p className="mt-2 text-sm">요청사항: {order.request_memo}</p>}
           </Card>
         </div>
