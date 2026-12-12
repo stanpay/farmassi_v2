@@ -3,14 +3,12 @@ import { AppShell } from '../../components/layout/AppShell'
 import { Header } from '../../components/layout/Header'
 import { FarmFilterChips } from '../../components/shared/FarmFilterChips'
 import { OrderItem } from '../../components/shared/OrderItem'
+import { OrderStatusSelect } from '../../components/shared/OrderStatusSelect'
 import { OrderStatusFilterChips, type StatusFilterId } from '../../components/shared/OrderStatusFilterChips'
 import { adminNavItems } from '../../config/adminNav'
-import { statusLabels } from '../../lib/orderStatus'
 import { farmsFromOrders, groupOrdersByFarm, toOrderListModel, type OrderRow } from '../../lib/orders'
-import { notifyOrderStatusAlimtalk } from '../../lib/alimtalk'
 import { supabase } from '../../lib/supabase'
 import { useOrderDeliveryPlan } from '../../lib/useOrderDeliveryPlan'
-import type { OrderStatus } from '../../types/models'
 
 export function AdminOrders() {
   const [orders, setOrders] = useState<OrderRow[]>([])
@@ -70,22 +68,7 @@ export function AdminOrders() {
                 order={{ ...toOrderListModel(order), deliveryPlan: deliveryPlan(order) }}
                 extra={
                   <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <select
-                      className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs"
-                      value={order.status}
-                      onChange={async (e) => {
-                        const next = e.target.value as OrderStatus
-                        const { error } = await supabase.from('orders').update({ status: next }).eq('id', order.id)
-                        if (!error) notifyOrderStatusAlimtalk(order.id, next)
-                        await load()
-                      }}
-                    >
-                      {(Object.keys(statusLabels) as OrderStatus[]).map((status) => (
-                        <option key={status} value={status}>
-                          {statusLabels[status]}
-                        </option>
-                      ))}
-                    </select>
+                    <OrderStatusSelect orderId={order.id} status={order.status} onChanged={load} />
                   </div>
                 }
               />

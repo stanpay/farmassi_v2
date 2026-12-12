@@ -5,6 +5,7 @@ import { AppShell } from '../../components/layout/AppShell'
 import { Header } from '../../components/layout/Header'
 import { KpostParcelExport } from '../../components/shared/KpostParcelExport'
 import { OrderItem } from '../../components/shared/OrderItem'
+import { OrderStatusSelect } from '../../components/shared/OrderStatusSelect'
 import { mergePauseFarms, ShippingPausePanel } from '../../components/shared/ShippingPausePanel'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
@@ -75,6 +76,11 @@ function TrackingLine({ shipment }: { shipment: Shipment | null }) {
   )
 }
 
+/** 고른 출고일이 아직 오지 않았으면 대기. 고르지 않았으면 지금 것이다. */
+function isLater(order: OrderRow, today: string): boolean {
+  return Boolean(order.requested_ship_date && order.requested_ship_date > today)
+}
+
 function toPickable(order: OrderRow): RecentOrder {
   return {
     id: order.id,
@@ -93,10 +99,10 @@ export function AdminShipments() {
   const [pauses, setPauses] = useState<Record<string, PauseRange[]>>({})
   const deliveryPlan = useOrderDeliveryPlan()
   /**
-   * 손님이 출고일을 뒤로 미룬 주문은 그날이 될 때까지 섞이면 안 된다.
-   * 기본은 '현재' — 지금 접수할 것만 보인다.
+   * all = now(지금 접수할 것) + later(손님이 출고일을 뒤로 미룬 것).
+   * 둘을 같이 보더라도 엑셀에는 now 만 넣는다 — 미룬 주문이 일찍 나가면 안 된다.
    */
-  const [tab, setTab] = useState<'now' | 'later' | 'shipping'>('now')
+  const [tab, setTab] = useState<'all' | 'now' | 'later' | 'shipping'>('all')
   const [registering, setRegistering] = useState(false)
   // 배송중 탭의 '알림톡 재전송' 대상 주문
   const [resendOrderId, setResendOrderId] = useState<string | null>(null)
@@ -138,9 +144,7 @@ export function AdminShipments() {
         shipping.push(order)
         continue
       }
-      const ship = order.requested_ship_date
-      // 고른 출고일이 아직 오지 않았으면 대기로 뺀다. 고르지 않았으면 지금 것이다.
-      if (ship && ship > today) later.push(order)
+      if (isLater(order, today)) later.push(order)
       else now.push(order)
     }
     return [now, later, shipping]
@@ -152,7 +156,11 @@ export function AdminShipments() {
   )
 
   const groups = useMemo(
-    () => (tab === 'shipping' ? [] : groupOrdersByFarm(tab === 'now' ? nowOrders : laterOrders)),
+    () => {
+      if (tab === 'shipping') return []
+      if (tab === 'all') return groupOrdersByFarm([...nowOrders, ...laterOrders])
+      return groupOrdersByFarm(tab === 'now' ? nowOrders : laterOrders)
+    },
     [nowOrders, laterOrders, tab],
   )
   const pauseFarms = useMemo(
@@ -183,33 +191,47 @@ export function AdminShipments() {
         }
       />
       <div className="px-4 py-4 md:px-6 max-w-5xl mx-auto space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="space-y-2">
           {([
-            ['now', '전체', nowOrders.length],
-            ['later', '송장 접수 대기', laterOrders.length],
-            ['shipping', '배송중', shippingOrders.length],
-          ] as const).map(([id, label, count]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
-              className={`rounded-full px-3 py-1.5 text-sm font-medium ${
-                tab === id
-                  ? 'bg-primary text-white'
-                  : 'border border-gray-200 bg-white text-muted hover:bg-gray-50'
-              }`}
-            >
-              {label} ({count})
-            </button>
+            [
+              ['all', '전체', nowOrders.length + laterOrders.length],
+              ['now', '송장 접수', nowOrders.length],
+              ['later', '송장 접수 대기', laterOrders.length],
+            ],
+            [['shipping', '배송중', shippingOrders.length]],
+          ] as const).map((row, index) => (
+            <div key={index} className="flex flex-wrap items-center gap-2">
+              {row.map(([id, label, count]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setTab(id)}
+                  className={`rounded-full px-3 py-1.5 text-sm font-medium ${
+                    tab === id
+                      ? 'bg-primary text-white'
+                      : 'border border-gray-200 bg-white text-muted hover:bg-gray-50'
+                  }`}
+                >
+                  {label} ({count})
+                </button>
+              ))}
+              {index === 0 && (
+                <Button size="sm" className="ml-auto" onClick={() => setRegistering(true)}>
+                  <ClipboardPen className="h-4 w-4" />
+                  직접 등록
+                </Button>
+              )}
+            </div>
           ))}
-          <Button size="sm" className="ml-auto" onClick={() => setRegistering(true)}>
-            <ClipboardPen className="h-4 w-4" />
-            직접 등록
-          </Button>
         </div>
+        {tab === 'all' && laterOrders.length > 0 && (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            손님이 출고일을 뒤로 미룬 주문 {laterOrders.length}건이 함께 보입니다. 이 주문은 엑셀에 넣지 않습니다.
+          </p>
+        )}
         {tab === 'later' && (
           <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            손님이 출고일을 뒤로 미뤄 둔 주문입니다. 그날이 되면 &apos;전체&apos; 로 넘어옵니다.
+            손님이 출고일을 뒤로 미뤄 둔 주문입니다. 그날이 되면 &apos;송장 접수&apos; 로 넘어옵니다.
           </p>
         )}
         {tab === 'shipping' && (
@@ -226,7 +248,7 @@ export function AdminShipments() {
                 <p className="text-sm text-muted">출고 대기 {group.orders.length}건</p>
               </div>
               <KpostParcelExport
-                orders={group.orders}
+                orders={tab === 'all' ? group.orders.filter((order) => !isLater(order, today)) : group.orders}
                 farmName={group.name}
                 onUpdated={() => void loadOrders()}
                 pausedReason={(() => {
@@ -241,7 +263,14 @@ export function AdminShipments() {
               <OrderItem
                 key={order.id}
                 order={{ ...toOrderListModel(order), deliveryPlan: deliveryPlan(order) }}
-                extra={<TrackingLine shipment={liveShipment(order)} />}
+                extra={
+                  <>
+                    <TrackingLine shipment={liveShipment(order)} />
+                    <div className="mt-3">
+                      <OrderStatusSelect orderId={order.id} status={order.status} onChanged={loadOrders} />
+                    </div>
+                  </>
+                }
               />
             ))}
           </div>
@@ -256,7 +285,10 @@ export function AdminShipments() {
                 extra={
                   <>
                     <TrackingLine shipment={liveShipment(order)} />
-                    <div className="mt-2 flex justify-end">
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <OrderStatusSelect orderId={order.id} status={order.status} onChanged={loadOrders} />
+                      </div>
                       <Button size="sm" variant="outline" onClick={() => setResendOrderId(order.id)}>
                         알림톡 재전송
                       </Button>
