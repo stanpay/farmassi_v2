@@ -8,10 +8,12 @@ import { OrderItem } from '../../components/shared/OrderItem'
 import { adminNavItems } from '../../config/adminNav'
 import { farmsFromOrders, groupOrdersByFarm, toOrderListModel, type OrderRow } from '../../lib/orders'
 import { supabase } from '../../lib/supabase'
+import { useOrderDeliveryPlan } from '../../lib/useOrderDeliveryPlan'
 
 export function AdminDeposits() {
   const [orders, setOrders] = useState<OrderRow[]>([])
   const [farmId, setFarmId] = useState<string | 'all'>('all')
+  const deliveryPlan = useOrderDeliveryPlan()
 
   async function load() {
     const { data } = await supabase
@@ -68,7 +70,7 @@ export function AdminDeposits() {
             {group.orders.map((order) => (
               <OrderItem
                 key={order.id}
-                order={toOrderListModel(order)}
+                order={{ ...toOrderListModel(order), deliveryPlan: deliveryPlan(order) }}
                 extra={
                   <DepositConfirmExtra
                     orderId={order.id}
