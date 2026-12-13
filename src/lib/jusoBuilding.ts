@@ -78,6 +78,19 @@ export function judgeAddressDetail(info: JusoBuildingInfo, dong: string, ho: str
         `${where}${ho}호는 등록된 호수에 없습니다. ${info.hoDong ? `${info.hoDong}은` : '이 건물은'} ${range}입니다`,
       )
     }
+  } else if (ho && info.hos !== null && info.hos.length === 0) {
+    problems.push(
+      info.dongs.length > 0
+        ? `호수 정보가 없습니다. 동을 포함해 입력해 주세요 (${summarizeDongs(info.dongs)})`
+        : '등록된 호수 정보가 없습니다. 확인해 주세요',
+    )
+  } else if (ho && info.hos === null && (info.apartment || info.dongs.length > 0)) {
+    // 동을 특정하지 못해 호 목록을 못 받은 경우 — 잘못된 호를 그냥 통과시키지 않는다.
+    problems.push(
+      info.dongs.length > 0
+        ? `동·호를 확인할 수 없습니다. 동을 포함해 입력해 주세요 (${summarizeDongs(info.dongs)})`
+        : '동·호를 확인할 수 없습니다. 확인해 주세요',
+    )
   }
 
   return problems.length > 0 ? `${problems.join(' · ')}. 확인해 주세요.` : null

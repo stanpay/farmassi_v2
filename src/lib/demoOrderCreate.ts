@@ -94,6 +94,7 @@ export const DEMO_FARM: Farm = {
   account_holder: '',
   is_active: true,
   is_listed: false,
+  list_sort_order: 0,
   delivery_days: [],
   carrier_id: 'kr.epost',
   daily_qty_limit: 0,

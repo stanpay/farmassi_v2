@@ -6,7 +6,7 @@ import { Header } from '../../components/layout/Header'
 import { SiteFooter } from '../../components/layout/SiteFooter'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
-import { AddressPicker } from '../../components/shared/AddressPicker'
+import { AddressPicker, type AddressDetailStatus } from '../../components/shared/AddressPicker'
 import { Input } from '../../components/ui/Field'
 import { PhoneField } from '../../components/ui/PhoneField'
 import { RequestMemoField } from '../../components/ui/RequestMemoField'
@@ -67,6 +67,8 @@ export function Checkout() {
   const [sameAsDepositorUi, setSameAsDepositorUi] = useState(false)
   const [senderOpenUi, setSenderOpenUi] = useState(false)
   const [savingProfile, setSavingProfile] = useState(false)
+  const [recipientDetailOk, setRecipientDetailOk] = useState(true)
+  const [senderDetailOk, setSenderDetailOk] = useState(true)
 
   const profileDiffers = useMemo(() => {
     if (!profile) return false
@@ -192,10 +194,26 @@ export function Checkout() {
       }),
   )
 
+  function onRecipientDetailStatus(status: AddressDetailStatus) {
+    setRecipientDetailOk(status.ok)
+  }
+
+  function onSenderDetailStatus(status: AddressDetailStatus) {
+    setSenderDetailOk(status.ok)
+  }
+
   async function placeOrder() {
     setError('')
     if (!form.address.trim()) {
       setError('배송지를 현재 위치 또는 검색으로 설정해 주세요.')
+      return
+    }
+    if (!recipientDetailOk) {
+      setError('배송지 동·호를 확인하거나, 맞다면 확인란에 체크해 주세요.')
+      return
+    }
+    if (senderUi.address.trim() && !senderDetailOk) {
+      setError('보내는 분 동·호를 확인하거나, 맞다면 확인란에 체크해 주세요.')
       return
     }
     if (!farm) return
@@ -385,6 +403,7 @@ export function Checkout() {
                   searchTitle="보내는 분 주소 검색"
                   emptyHint="보내는 분 주소를 현재 위치 또는 검색으로 설정해 주세요"
                   detailLabel="상세주소 (선택)"
+                  onDetailStatusChange={onSenderDetailStatus}
                   onChange={(next) =>
                     setSenderUi((p) => ({
                       ...p,
@@ -459,6 +478,7 @@ export function Checkout() {
               addressDetail: form.address_detail,
             }}
             detailLabel="상세주소 (선택)"
+            onDetailStatusChange={onRecipientDetailStatus}
             onChange={(next) => {
               if (next.address !== form.address || next.zonecode !== form.zonecode) {
                 setSelectedAddressId('new')
