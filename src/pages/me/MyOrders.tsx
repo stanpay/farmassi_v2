@@ -8,11 +8,13 @@ import { Button } from '../../components/ui/Button'
 import { useAuth } from '../../lib/auth'
 import { toOrderListModel, type OrderRow } from '../../lib/orders'
 import { supabase } from '../../lib/supabase'
+import { useOrderDeliveryPlan } from '../../lib/useOrderDeliveryPlan'
 
 export function MyOrders() {
   const { user, signOut } = useAuth()
   const [orders, setOrders] = useState<OrderRow[]>([])
   const [loading, setLoading] = useState(true)
+  const deliveryPlan = useOrderDeliveryPlan()
 
   useEffect(() => {
     if (!user) return
@@ -48,7 +50,7 @@ export function MyOrders() {
           ) : (
             orders.map((order) => (
               <Link key={order.id} to={`/me/orders/${order.id}`} className="block">
-                <OrderItem order={toOrderListModel(order)} />
+                <OrderItem order={{ ...toOrderListModel(order), deliveryPlan: deliveryPlan(order) }} />
               </Link>
             ))
           )}

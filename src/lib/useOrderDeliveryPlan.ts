@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { orderDeliveryPlan, type FarmSchedule } from './orderDeliveryPlan'
-import type { OrderRow } from './orders'
+import type { Order } from '../types/models'
 import { supabase } from './supabase'
 
+type PlanOrder = Pick<Order, 'farm_id' | 'status' | 'created_at' | 'paid_at' | 'requested_ship_date'>
+
 /**
- * 주문 → 출고일·도착 예정일. 전체·농가 주문·입금·송장 화면이 같이 쓴다.
+ * 주문 → 출고일·도착 예정일.
  *
  * 농가별 배송 요일·정지 기간과 공휴일을 한 번 읽는다. 지난 주문도 세므로 지난 것까지 읽는다.
  * 하나라도 못 읽으면 틀린 날짜가 나오므로, 그때는 계산한 날짜를 주지 않는다(null).
@@ -35,7 +37,7 @@ export function useOrderDeliveryPlan() {
   }, [])
 
   return useCallback(
-    (order: OrderRow) => data && orderDeliveryPlan(order, data.schedules.get(order.farm_id), data.holidays),
+    (order: PlanOrder) => data && orderDeliveryPlan(order, data.schedules.get(order.farm_id), data.holidays),
     [data],
   )
 }

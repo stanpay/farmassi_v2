@@ -50,7 +50,7 @@ export function AdminShipments() {
    * all = now(지금 접수할 것) + later(손님이 출고일을 뒤로 미룬 것).
    * 둘을 같이 보더라도 엑셀에는 now 만 넣는다 — 미룬 주문이 일찍 나가면 안 된다.
    */
-  const [tab, setTab] = useState<'all' | 'now' | 'later' | 'shipping'>('all')
+  const [tab, setTab] = useState<'all' | 'packing' | 'now' | 'later' | 'shipping'>('now')
   const [registering, setRegistering] = useState(false)
   // 배송중 탭의 '알림톡 재전송' 대상 주문
   const [resendOrderId, setResendOrderId] = useState<string | null>(null)
@@ -83,6 +83,10 @@ export function AdminShipments() {
   }, [])
 
   const today = todayInSeoul()
+  const packingOrders = useMemo(
+    () => orders.filter((order) => order.status === 'packing'),
+    [orders],
+  )
   const [nowOrders, laterOrders, shippingOrders] = useMemo(() => {
     const now: OrderRow[] = []
     const later: OrderRow[] = []
@@ -107,9 +111,10 @@ export function AdminShipments() {
     () => {
       if (tab === 'shipping') return []
       if (tab === 'all') return groupOrdersByFarm([...nowOrders, ...laterOrders])
+      if (tab === 'packing') return groupOrdersByFarm(packingOrders)
       return groupOrdersByFarm(tab === 'now' ? nowOrders : laterOrders)
     },
-    [nowOrders, laterOrders, tab],
+    [nowOrders, laterOrders, packingOrders, tab],
   )
   const pauseFarms = useMemo(
     () => mergePauseFarms(groups.map((group) => ({ id: group.farmId, name: group.name }))),
@@ -143,6 +148,7 @@ export function AdminShipments() {
           {([
             [
               ['all', '전체', nowOrders.length + laterOrders.length],
+              ['packing', '송장 발급 완료', packingOrders.length],
               ['now', '송장 접수', nowOrders.length],
               ['later', '송장 접수 대기', laterOrders.length],
             ],
@@ -198,7 +204,11 @@ export function AdminShipments() {
                 </p>
               </div>
               <ParcelExcelExport
-                orders={tab === 'all' ? group.orders.filter((order) => !isLaterShipOrder(order, today)) : group.orders}
+                orders={
+                  tab === 'all' || tab === 'packing'
+                    ? group.orders.filter((order) => !isLaterShipOrder(order, today))
+                    : group.orders
+                }
                 farm={parcelFarm(group.orders[0])}
                 onUpdated={() => void loadOrders()}
                 pausedReason={(() => {

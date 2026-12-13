@@ -137,7 +137,10 @@ export function FarmOrders() {
                       {order.status === 'pending_deposit' && (
                         <DepositConfirmExtra
                           orderId={order.id}
+                          farmId={farm.id}
                           depositCode={order.deposit_code}
+                          dueAmount={order.deposit_due_amount}
+                          farmScoped
                           onConfirmed={() => {
                             if (isDemoFarmOrderId(order.id)) {
                               setDemoOrders(updateDemoFarmOrderStatus(farm.id, order.id, 'paid'))

@@ -118,7 +118,7 @@ export function FarmDepositLedger() {
 
   return (
     <>
-      <Header title="입금 내역" subtitle="자동으로 붙지 않은 입금을 직접 연결" showBack backTo={`${basePath}/deposits`} />
+      <Header title="입금 내역" showBack backTo={`${basePath}/deposits`} />
       <div className="px-4 py-4 md:px-6 max-w-3xl mx-auto space-y-3">
         {error && <ErrorText>{error}</ErrorText>}
 

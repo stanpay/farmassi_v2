@@ -61,7 +61,6 @@ export function FarmDeposits() {
         >
           <span className="text-sm text-gray-900">
             입금 내역 원장
-            <span className="ml-2 text-xs text-muted">자동으로 붙지 않은 입금 직접 연결</span>
           </span>
           <span className="text-sm font-semibold text-primary">열기</span>
         </Link>
@@ -74,7 +73,10 @@ export function FarmDeposits() {
             extra={
               <DepositConfirmExtra
                 orderId={order.id}
+                farmId={farm.id}
                 depositCode={order.deposit_code}
+                dueAmount={order.deposit_due_amount}
+                farmScoped
                 onConfirmed={() => {
                   if (isDemoFarmOrderId(order.id)) {
                     setDemoOrders(

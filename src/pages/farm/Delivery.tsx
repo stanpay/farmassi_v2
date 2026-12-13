@@ -61,7 +61,7 @@ export function FarmDelivery() {
    * all = now(지금 접수할 것) + later(손님이 출고일을 뒤로 미룬 것).
    * 둘을 같이 보더라도 엑셀에는 now 만 넣는다 — 미룬 주문이 일찍 나가면 안 된다.
    */
-  const [tab, setTab] = useState<'all' | 'now' | 'later' | 'shipping'>('all')
+  const [tab, setTab] = useState<'all' | 'packing' | 'now' | 'later' | 'shipping'>('now')
   const [registering, setRegistering] = useState(false)
   const [resendOrderId, setResendOrderId] = useState<string | null>(null)
 
@@ -124,8 +124,20 @@ export function FarmDelivery() {
     [orders],
   )
 
-  const visible = tab === 'all' ? [...nowOrders, ...laterOrders] : tab === 'now' ? nowOrders : tab === 'later' ? laterOrders : []
-  const excelOrders = tab === 'all' ? nowOrders : tab === 'shipping' ? [] : visible
+  const packingOrders = useMemo(
+    () => orders.filter((order) => order.status === 'packing'),
+    [orders],
+  )
+  const visible =
+    tab === 'all' ? [...nowOrders, ...laterOrders]
+    : tab === 'packing' ? packingOrders
+    : tab === 'now' ? nowOrders
+    : tab === 'later' ? laterOrders
+    : []
+  const excelOrders =
+    tab === 'shipping' ? []
+    : tab === 'all' || tab === 'packing' ? visible.filter((order) => !isLaterShipOrder(order, today))
+    : visible
   const pausedReason = (() => {
     const hit = pauseCovering(pauses, todayInSeoul())
     return hit ? `${pauseMessage(hit)} · 송장을 만들지 않습니다` : null
@@ -188,6 +200,7 @@ export function FarmDelivery() {
           {([
             [
               ['all', '전체', nowOrders.length + laterOrders.length],
+              ['packing', '송장 발급 완료', packingOrders.length],
               ['now', '송장 접수', nowOrders.length],
               ['later', '송장 접수 대기', laterOrders.length],
             ],
