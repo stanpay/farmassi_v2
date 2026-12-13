@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ClipboardPen, History, PenLine } from 'lucide-react'
 import { AppShell } from '../../components/layout/AppShell'
 import { Header } from '../../components/layout/Header'
+import { FarmFilterChips } from '../../components/shared/FarmFilterChips'
 import { OrderItem } from '../../components/shared/OrderItem'
 import { OrderStatusSelect } from '../../components/shared/OrderStatusSelect'
 import { ParcelExcelExport } from '../../components/shared/ParcelExcelExport'
@@ -10,8 +11,8 @@ import { TrackingLine, isLaterShipOrder, isPaidDueToday, liveShipment } from '..
 import { mergePauseFarms, ShippingPausePanel } from '../../components/shared/ShippingPausePanel'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
-import { adminNavItems } from '../../config/adminNav'
 import { groupOrdersByFarm, toOrderListModel, unwrapFarm, type OrderRow } from '../../lib/orders'
+import { adminNavWithFarmFilter, farmFilterChips, matchesFarmFilter, useAdminFarmFilter } from '../../lib/useAdminFarmFilter'
 import { CARRIER_NAME } from '../../lib/carriers'
 import type { ParcelFarm } from '../../lib/parcelExcel'
 import { supabase } from '../../lib/supabase'
@@ -45,6 +46,7 @@ function toPickable(order: OrderRow): RecentOrder {
 export function AdminShipments() {
   const [orders, setOrders] = useState<OrderRow[]>([])
   const [pauses, setPauses] = useState<Record<string, PauseRange[]>>({})
+  const { farmId, setFarmId, catalog } = useAdminFarmFilter()
   const deliveryPlan = useOrderDeliveryPlan()
   /**
    * all = now(지금 접수할 것) + later(손님이 출고일을 뒤로 미룬 것).
@@ -83,19 +85,23 @@ export function AdminShipments() {
   }, [])
 
   const today = todayInSeoul()
+  const scopedOrders = useMemo(
+    () => orders.filter((order) => matchesFarmFilter(farmId, order.farm_id)),
+    [farmId, orders],
+  )
   const packingOrders = useMemo(
-    () => orders.filter((order) => order.status === 'packing'),
-    [orders],
+    () => scopedOrders.filter((order) => order.status === 'packing'),
+    [scopedOrders],
   )
   const allOutbound = useMemo(
-    () => orders.filter((order) => order.status === 'paid' || order.status === 'packing'),
-    [orders],
+    () => scopedOrders.filter((order) => order.status === 'paid' || order.status === 'packing'),
+    [scopedOrders],
   )
   const [nowOrders, laterOrders, shippingOrders] = useMemo(() => {
     const now: OrderRow[] = []
     const later: OrderRow[] = []
     const shipping: OrderRow[] = []
-    for (const order of orders) {
+    for (const order of scopedOrders) {
       if (order.status === 'shipping') {
         shipping.push(order)
         continue
@@ -104,11 +110,25 @@ export function AdminShipments() {
       else if (isPaidDueToday(order, today, deliveryPlan(order))) now.push(order)
     }
     return [now, later, shipping]
-  }, [orders, today, deliveryPlan])
+  }, [scopedOrders, today, deliveryPlan])
+  const nowQueueAll = useMemo(
+    () =>
+      orders.filter(
+        (order) =>
+          order.status !== 'shipping' &&
+          !isLaterShipOrder(order, today) &&
+          isPaidDueToday(order, today, deliveryPlan(order)),
+      ),
+    [orders, today, deliveryPlan],
+  )
+  const farms = useMemo(
+    () => farmFilterChips(catalog, nowQueueAll.map((order) => order.farm_id)),
+    [catalog, nowQueueAll],
+  )
   // 직접 등록할 수 있는 주문 (최신순). 배송중은 번호 정정용.
   const pickable = useMemo(
-    () => [...orders].sort((a, b) => b.created_at.localeCompare(a.created_at)).map(toPickable),
-    [orders],
+    () => [...scopedOrders].sort((a, b) => b.created_at.localeCompare(a.created_at)).map(toPickable),
+    [scopedOrders],
   )
 
   const groups = useMemo(
@@ -120,13 +140,16 @@ export function AdminShipments() {
     },
     [allOutbound, nowOrders, laterOrders, packingOrders, tab],
   )
-  const pauseFarms = useMemo(
-    () => mergePauseFarms(groups.map((group) => ({ id: group.farmId, name: group.name }))),
-    [groups],
-  )
+  const pauseFarms = useMemo(() => {
+    if (farmId !== 'all' && farmId !== 'none') {
+      const name = catalog.find((farm) => farm.id === farmId)?.name
+      return mergePauseFarms([{ id: farmId, name: name ?? '농가' }])
+    }
+    return mergePauseFarms(groups.map((group) => ({ id: group.farmId, name: group.name })))
+  }, [catalog, farmId, groups])
 
   return (
-    <AppShell navItems={adminNavItems} roleLabel="관리자" settingsPath="/admin/none">
+    <AppShell navItems={adminNavWithFarmFilter(farmId)} roleLabel="관리자" settingsPath="/admin/none">
       <Header
         title="송장"
         subtitle="농가별 택배사 접수 엑셀"
@@ -148,6 +171,7 @@ export function AdminShipments() {
         }
       />
       <div className="px-4 py-4 md:px-6 max-w-5xl mx-auto space-y-4">
+        <FarmFilterChips farms={farms} selectedId={farmId} onSelect={setFarmId} allCount={nowQueueAll.length} />
         <div className="space-y-2">
           {([
             [
@@ -262,10 +286,14 @@ export function AdminShipments() {
               />
             ))}
         {tab === 'shipping' && shippingOrders.length === 0 && (
-          <p className="text-center text-muted py-8">배송중인 주문이 없습니다</p>
+          <p className="text-center text-muted py-8">
+            {farmId === 'all' ? '배송중인 주문이 없습니다' : '이 농가의 배송중인 주문이 없습니다'}
+          </p>
         )}
         {tab !== 'shipping' && groups.length === 0 && (
-          <p className="text-center text-muted py-8">출고 대기 주문이 없습니다</p>
+          <p className="text-center text-muted py-8">
+            {farmId === 'all' ? '출고 대기 주문이 없습니다' : '이 농가의 출고 대기 주문이 없습니다'}
+          </p>
         )}
       </div>
       <RegisterTrackingDialog

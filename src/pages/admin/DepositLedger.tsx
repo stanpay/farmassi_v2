@@ -2,13 +2,19 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AppShell } from '../../components/layout/AppShell'
 import { Header } from '../../components/layout/Header'
+import { FarmFilterChips } from '../../components/shared/FarmFilterChips'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { ErrorText, PageSpinner } from '../../components/ui/Feedback'
-import { adminNavItems } from '../../config/adminNav'
 import { formatPrice } from '../../lib/format'
 import { invokeFunction } from '../../lib/functions'
 import { supabase } from '../../lib/supabase'
+import {
+  adminNavWithFarmFilter,
+  farmFilterChips,
+  matchesFarmFilter,
+  useAdminFarmFilter,
+} from '../../lib/useAdminFarmFilter'
 
 /**
  * 입금 내역 원장.
@@ -65,7 +71,11 @@ function when(value: string) {
 export function AdminDepositLedger() {
   const [deposits, setDeposits] = useState<DepositRow[]>([])
   const [orders, setOrders] = useState<OrderRow[]>([])
-  const [farmNames, setFarmNames] = useState<Record<string, string>>({})
+  const { farmId, setFarmId, catalog } = useAdminFarmFilter()
+  const farmNames = useMemo(
+    () => Object.fromEntries(catalog.map((farm) => [farm.id, farm.name])),
+    [catalog],
+  )
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'all' | DepositRow['match_status']>('unmatched')
   const [openId, setOpenId] = useState<string | null>(null)
@@ -73,30 +83,36 @@ export function AdminDepositLedger() {
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
-    const [d, o, f] = await Promise.all([
+    const [d, o] = await Promise.all([
       supabase.from('deposit_transactions').select('*').order('occurred_at', { ascending: false }),
       supabase.from('orders').select('id, order_no, farm_id, status, recipient_name, deposit_code, deposit_due_amount, created_at')
         .eq('status', 'pending_deposit').order('created_at', { ascending: false }),
-      supabase.from('farms').select('id, name'),
     ])
     setDeposits((d.data as DepositRow[]) ?? [])
     setOrders((o.data as OrderRow[]) ?? [])
-    setFarmNames(Object.fromEntries(((f.data as { id: string; name: string }[]) ?? []).map((r) => [r.id, r.name])))
     setLoading(false)
   }, [])
 
   useEffect(() => { void load() }, [load])
 
+  const farmScoped = useMemo(
+    () => deposits.filter((d) => matchesFarmFilter(farmId, d.farm_id)),
+    [deposits, farmId],
+  )
+  const farms = useMemo(
+    () => farmFilterChips(catalog, deposits.map((d) => d.farm_id)),
+    [catalog, deposits],
+  )
   const visible = useMemo(
-    () => (filter === 'all' ? deposits : deposits.filter((d) => d.match_status === filter)),
-    [deposits, filter],
+    () => (filter === 'all' ? farmScoped : farmScoped.filter((d) => d.match_status === filter)),
+    [farmScoped, filter],
   )
   const counts = useMemo(() => ({
-    all: deposits.length,
-    unmatched: deposits.filter((d) => d.match_status === 'unmatched').length,
-    matched: deposits.filter((d) => d.match_status === 'matched').length,
-    ignored: deposits.filter((d) => d.match_status === 'ignored').length,
-  }), [deposits])
+    all: farmScoped.length,
+    unmatched: farmScoped.filter((d) => d.match_status === 'unmatched').length,
+    matched: farmScoped.filter((d) => d.match_status === 'matched').length,
+    ignored: farmScoped.filter((d) => d.match_status === 'ignored').length,
+  }), [farmScoped])
 
   async function run(body: Record<string, unknown>) {
     setPending(true)
@@ -115,10 +131,12 @@ export function AdminDepositLedger() {
   if (loading) return <PageSpinner />
 
   return (
-    <AppShell navItems={adminNavItems} roleLabel="관리자" settingsPath="/admin/none">
+    <AppShell navItems={adminNavWithFarmFilter(farmId)} roleLabel="관리자" settingsPath="/admin/none">
       <Header title="입금 내역" />
       <div className="px-4 py-4 md:px-6 max-w-3xl mx-auto space-y-3">
         {error && <ErrorText>{error}</ErrorText>}
+
+        <FarmFilterChips farms={farms} selectedId={farmId} onSelect={setFarmId} allCount={deposits.length} />
 
         <div className="flex flex-wrap gap-2">
           {(['unmatched', 'matched', 'ignored', 'all'] as const).map((key) => (

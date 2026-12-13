@@ -7,9 +7,15 @@ import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { PageSpinner } from '../../components/ui/Feedback'
-import { adminNavItems } from '../../config/adminNav'
 import { formatDateTime } from '../../lib/format'
 import { supabase } from '../../lib/supabase'
+import {
+  adminNavWithFarmFilter,
+  farmFilterChips,
+  matchesFarmFilter,
+  NO_FARM_FILTER,
+  useAdminFarmFilter,
+} from '../../lib/useAdminFarmFilter'
 import { AlimtalkSendDialog } from './AlimtalkSendDialog'
 import { AlimtalkTimeline, type TimelineLog, type TimelineProfile } from './AlimtalkTimeline'
 import { DeliveryWebhookEvents } from './DeliveryWebhookEvents'
@@ -61,8 +67,6 @@ const RESULT_LABEL: Record<Result, { label: string; variant: 'primary' | 'accent
   failed: { label: '실패', variant: 'accent' },
 }
 
-const NO_FARM = 'none'
-
 function maskPhone(phone: string | null) {
   if (!phone) return '번호 없음'
   return phone.length >= 10 ? `${phone.slice(0, 3)}-****-${phone.slice(-4)}` : phone
@@ -73,7 +77,9 @@ export function AdminAlimtalkLogs({ scopedFarmId }: { scopedFarmId?: string } = 
   const [rows, setRows] = useState<LogRow[] | null>(null)
   const [error, setError] = useState('')
   const [failedAt, setFailedAt] = useState<string | null>(null)
-  const [farmId, setFarmId] = useState<string | 'all'>('all')
+  const adminFarm = useAdminFarmFilter(!farmScoped)
+  const farmId = farmScoped ? scopedFarmId! : adminFarm.farmId
+  const setFarmId = adminFarm.setFarmId
   const [onlyFailed, setOnlyFailed] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
   // null: 닫힘, 'new': 새로 수동 발송, 그 밖: 재전송할 로그 id
@@ -126,27 +132,24 @@ export function AdminAlimtalkLogs({ scopedFarmId }: { scopedFarmId?: string } = 
     return () => window.clearInterval(timer)
   }, [load])
 
-  const farms = useMemo(() => {
-    const map = new Map<string, { id: string; name: string; count: number }>()
-    for (const row of rows ?? []) {
-      const id = row.farm_id ?? NO_FARM
-      const name = row.farms?.name ?? '농가 없음 (회원가입·시험)'
-      const item = map.get(id) ?? { id, name, count: 0 }
-      item.count += 1
-      map.set(id, item)
-    }
-    return [...map.values()]
-  }, [rows])
-
-  const visible = useMemo(
-    () =>
-      (rows ?? []).filter(
-        (row) =>
-          (farmId === 'all' || (row.farm_id ?? NO_FARM) === farmId) && (!onlyFailed || row.result === 'failed'),
-      ),
-    [rows, farmId, onlyFailed],
+  const failedRows = useMemo(
+    () => (rows ?? []).filter((row) => row.result === 'failed'),
+    [rows],
   )
-  const failedCount = (rows ?? []).filter((row) => row.result === 'failed').length
+  const farms = useMemo(
+    () => farmFilterChips(adminFarm.catalog, failedRows.map((row) => row.farm_id), '농가 없음 (회원가입·시험)'),
+    [adminFarm.catalog, failedRows],
+  )
+
+  const farmRows = useMemo(
+    () => (rows ?? []).filter((row) => farmScoped || matchesFarmFilter(farmId, row.farm_id)),
+    [rows, farmId, farmScoped],
+  )
+  const visible = useMemo(
+    () => farmRows.filter((row) => !onlyFailed || row.result === 'failed'),
+    [farmRows, onlyFailed],
+  )
+  const failedCount = farmRows.filter((row) => row.result === 'failed').length
 
   const body = (
     <>
@@ -206,7 +209,7 @@ export function AdminAlimtalkLogs({ scopedFarmId }: { scopedFarmId?: string } = 
         </p>
 
         {!farmScoped && (
-          <FarmFilterChips farms={farms} selectedId={farmId} onSelect={setFarmId} allCount={rows?.length ?? 0} />
+          <FarmFilterChips farms={farms} selectedId={farmId} onSelect={setFarmId} allCount={failedRows.length} />
         )}
 
         {error && (
@@ -297,7 +300,7 @@ export function AdminAlimtalkLogs({ scopedFarmId }: { scopedFarmId?: string } = 
       <AlimtalkSendDialog
         open={sending !== null}
         logId={sending && sending !== 'new' ? sending : null}
-        farmId={scopedFarmId}
+        farmId={farmScoped ? scopedFarmId : farmId === 'all' || farmId === NO_FARM_FILTER ? undefined : farmId}
         onClose={() => setSending(null)}
         onSent={() => void load()}
       />
@@ -306,7 +309,7 @@ export function AdminAlimtalkLogs({ scopedFarmId }: { scopedFarmId?: string } = 
 
   if (farmScoped) return body
   return (
-    <AppShell navItems={adminNavItems} roleLabel="관리자" settingsPath="/admin/none">
+    <AppShell navItems={adminNavWithFarmFilter(farmId)} roleLabel="관리자" settingsPath="/admin/none">
       {body}
     </AppShell>
   )
