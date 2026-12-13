@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { History, PenLine } from 'lucide-react'
+import { ClipboardPen, History, PenLine } from 'lucide-react'
 import { Header } from '../../components/layout/Header'
 import { ParcelExcelExport } from '../../components/shared/ParcelExcelExport'
 import { OrderItem } from '../../components/shared/OrderItem'
+import { OrderStatusSelect } from '../../components/shared/OrderStatusSelect'
 import { ShippingPausePanel } from '../../components/shared/ShippingPausePanel'
+import { TrackingLine, isLaterShipOrder, liveShipment } from '../../components/shared/TrackingLine'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { DemoFeatureInquiryBanner } from '../../components/demo/DemoFeatureInquiryBanner'
@@ -12,30 +14,56 @@ import { CARRIER_NAME, DEFAULT_CARRIER_ID } from '../../lib/carriers'
 import { loadDemoFarmOrders } from '../../lib/demoFarmOrders'
 import { isOrderCreateDemoMode } from '../../lib/demoOrderCreate'
 import { useFarmWorkspace } from '../../lib/farmWorkspace'
-import { toOrderListModel, type OrderRow } from '../../lib/orders'
+import { toOrderListModel, unwrapFarm, type OrderRow } from '../../lib/orders'
 import { supabase } from '../../lib/supabase'
+import { useOrderDeliveryPlan } from '../../lib/useOrderDeliveryPlan'
 import { pauseCovering, pauseMessage, todayInSeoul, type PauseRange } from '../../lib/deliveryEstimate'
+import { AdminShippingManual } from '../admin/ShippingManual'
+import { AlimtalkSendDialog } from '../admin/AlimtalkSendDialog'
+import type { RecentOrder } from '../admin/OrderNoCombobox'
+import { RegisterTrackingDialog } from '../admin/RegisterTrackingDialog'
 
 const ORDER_SELECT =
-  '*, order_items(*, product:products(parcel_weight_kg, parcel_volume_cm, parcel_content_code, parcel_delivery_type)), farms(name, slug)'
+  '*, order_items(*, product:products(parcel_weight_kg, parcel_volume_cm, parcel_content_code, parcel_delivery_type)), farms(name, slug), shipments(*)'
 
-const SHIPMENT_STATUSES = new Set(['paid', 'packing'])
+const SHIPMENT_STATUSES = new Set(['paid', 'packing', 'shipping'])
 
 function shipmentDemoOrders(farmId: string) {
   return loadDemoFarmOrders(farmId).filter((row) => SHIPMENT_STATUSES.has(row.status))
 }
 
+function toPickable(order: OrderRow): RecentOrder {
+  return {
+    id: order.id,
+    order_no: order.order_no,
+    status: order.status,
+    created_at: order.created_at,
+    sender_name: order.sender_name ?? null,
+    recipient_name: order.recipient_name ?? null,
+    depositor_name: order.depositor_name ?? null,
+    farms: { name: unwrapFarm(order.farms).name },
+  }
+}
+
+export function FarmShippingManual() {
+  const { basePath } = useFarmWorkspace()
+  return <AdminShippingManual embedded backTo={`${basePath}/delivery`} />
+}
+
 export function FarmDelivery() {
   const { farm, basePath } = useFarmWorkspace()
   const demoMode = isOrderCreateDemoMode()
+  const deliveryPlan = useOrderDeliveryPlan()
   const [dbOrders, setDbOrders] = useState<OrderRow[]>([])
   const [demoOrders, setDemoOrders] = useState<OrderRow[]>(() => shipmentDemoOrders(farm.id))
   const [pauses, setPauses] = useState<PauseRange[]>([])
   /**
-   * 손님이 출고일을 뒤로 미룬 주문은 그날이 될 때까지 섞이면 안 된다.
-   * 기본은 '전체' — 지금 접수할 것만 보인다.
+   * all = now(지금 접수할 것) + later(손님이 출고일을 뒤로 미룬 것).
+   * 둘을 같이 보더라도 엑셀에는 now 만 넣는다 — 미룬 주문이 일찍 나가면 안 된다.
    */
-  const [tab, setTab] = useState<'now' | 'later'>('now')
+  const [tab, setTab] = useState<'all' | 'now' | 'later' | 'shipping'>('all')
+  const [registering, setRegistering] = useState(false)
+  const [resendOrderId, setResendOrderId] = useState<string | null>(null)
 
   async function loadOrders() {
     setDemoOrders(shipmentDemoOrders(farm.id))
@@ -47,7 +75,7 @@ export function FarmDelivery() {
       .from('orders')
       .select(ORDER_SELECT)
       .eq('farm_id', farm.id)
-      .in('status', ['paid', 'packing'])
+      .in('status', ['paid', 'packing', 'shipping'])
       .order('created_at', { ascending: false })
     setDbOrders((data as OrderRow[]) ?? [])
   }
@@ -76,25 +104,61 @@ export function FarmDelivery() {
   }, [demoOrders, dbOrders])
 
   const today = todayInSeoul()
-  const [nowOrders, laterOrders] = useMemo(() => {
+  const [nowOrders, laterOrders, shippingOrders] = useMemo(() => {
     const now: OrderRow[] = []
     const later: OrderRow[] = []
+    const shipping: OrderRow[] = []
     for (const order of orders) {
-      const ship = order.requested_ship_date
-      // 고른 출고일이 아직 오지 않았으면 대기로 뺀다. 고르지 않았으면 지금 것이다.
-      if (ship && ship > today) later.push(order)
+      if (order.status === 'shipping') {
+        shipping.push(order)
+        continue
+      }
+      if (isLaterShipOrder(order, today)) later.push(order)
       else now.push(order)
     }
-    return [now, later]
+    return [now, later, shipping]
   }, [orders, today])
 
-  const visible = tab === 'now' ? nowOrders : laterOrders
+  const pickable = useMemo(
+    () => [...orders].sort((a, b) => b.created_at.localeCompare(a.created_at)).map(toPickable),
+    [orders],
+  )
+
+  const visible = tab === 'all' ? [...nowOrders, ...laterOrders] : tab === 'now' ? nowOrders : tab === 'later' ? laterOrders : []
+  const excelOrders = tab === 'all' ? nowOrders : tab === 'shipping' ? [] : visible
   const pausedReason = (() => {
-    // 정지 기간에는 송장을 만들지 않는다. 송장 자동화가 없으므로
-    // 엑셀만 안 뽑으면 그 기간 출고가 멈춘다.
     const hit = pauseCovering(pauses, todayInSeoul())
     return hit ? `${pauseMessage(hit)} · 송장을 만들지 않습니다` : null
   })()
+
+  function orderCard(order: OrderRow, shippingTab: boolean) {
+    return (
+      <OrderItem
+        key={order.id}
+        order={{ ...toOrderListModel(order), deliveryPlan: deliveryPlan(order) }}
+        extra={
+          <>
+            <TrackingLine shipment={liveShipment(order)} />
+            <div className={`mt-3${shippingTab ? ' flex flex-wrap items-center justify-between gap-2' : ''}`}>
+              <div>
+                <OrderStatusSelect
+                  orderId={order.id}
+                  status={order.status}
+                  farmId={farm.id}
+                  onChanged={() => void loadOrders()}
+                />
+              </div>
+              {shippingTab && (
+                <Button size="sm" variant="outline" onClick={() => setResendOrderId(order.id)}>
+                  알림톡 재전송
+                </Button>
+              )}
+            </div>
+          </>
+        }
+      />
+    )
+  }
 
   return (
     <>
@@ -103,7 +167,7 @@ export function FarmDelivery() {
         subtitle={`${CARRIER_NAME[farm.carrier_id] ?? CARRIER_NAME[DEFAULT_CARRIER_ID]} 접수 엑셀`}
         rightElement={
           <div className="flex items-center gap-1.5">
-            <Link to={demoMode ? `${basePath}/delivery/manual` : '/admin/shipping-manual'}>
+            <Link to={`${basePath}/delivery/manual`}>
               <Button size="sm" variant="outline">
                 <PenLine className="h-4 w-4" />
                 직접작성
@@ -120,52 +184,99 @@ export function FarmDelivery() {
       />
       <div className="px-4 py-4 md:px-6 max-w-5xl mx-auto space-y-4">
         {demoMode ? <DemoFeatureInquiryBanner /> : null}
-        <div className="flex items-center gap-2">
+        <div className="space-y-2">
           {([
-            ['now', '전체', nowOrders.length],
-            ['later', '송장 접수 대기', laterOrders.length],
-          ] as const).map(([id, label, count]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
-              className={`rounded-full px-3 py-1.5 text-sm font-medium ${
-                tab === id
-                  ? 'bg-primary text-white'
-                  : 'border border-gray-200 bg-white text-muted hover:bg-gray-50'
-              }`}
-            >
-              {label} ({count})
-            </button>
+            [
+              ['all', '전체', nowOrders.length + laterOrders.length],
+              ['now', '송장 접수', nowOrders.length],
+              ['later', '송장 접수 대기', laterOrders.length],
+            ],
+            [['shipping', '배송중', shippingOrders.length]],
+          ] as const).map((row, index) => (
+            <div key={index} className="flex flex-wrap items-center gap-2">
+              {row.map(([id, label, count]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setTab(id)}
+                  className={`rounded-full px-3 py-1.5 text-sm font-medium ${
+                    tab === id
+                      ? 'bg-primary text-white'
+                      : 'border border-gray-200 bg-white text-muted hover:bg-gray-50'
+                  }`}
+                >
+                  {label} ({count})
+                </button>
+              ))}
+              {index === 0 && (
+                <Button size="sm" className="ml-auto" onClick={() => setRegistering(true)}>
+                  <ClipboardPen className="h-4 w-4" />
+                  직접 등록
+                </Button>
+              )}
+            </div>
           ))}
         </div>
-        {tab === 'later' && (
+        {tab === 'all' && laterOrders.length > 0 && (
           <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            손님이 출고일을 뒤로 미뤄 둔 주문입니다. 그날이 되면 &apos;전체&apos; 로 넘어옵니다.
+            손님이 출고일을 뒤로 미룬 주문 {laterOrders.length}건이 함께 보입니다. 이 주문은 엑셀에 넣지 않습니다.
           </p>
         )}
-        {!demoMode ? (
+        {tab === 'later' && (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            손님이 출고일을 뒤로 미뤄 둔 주문입니다. 그날이 되면 &apos;송장 접수&apos; 로 넘어옵니다.
+          </p>
+        )}
+        {tab === 'shipping' && (
+          <p className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-muted">
+            택배사 접수가 확인돼 배송시작 알림톡이 나간 주문입니다. 알림톡을 다시 보내려면 &apos;알림톡 재전송&apos;을 누르세요.
+          </p>
+        )}
+        {tab !== 'shipping' && !demoMode ? (
           <ShippingPausePanel farmName={farm.name} farms={[{ id: farm.id, name: farm.name }]} />
         ) : null}
-        <div className="space-y-3">
-          <Card className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="font-semibold">{farm.name}</h3>
-              <p className="text-sm text-muted">출고 대기 {visible.length}건</p>
-            </div>
-            <ParcelExcelExport
-              orders={visible}
-              farm={farm}
-              onUpdated={() => void loadOrders()}
-              pausedReason={pausedReason}
-            />
-          </Card>
-          {visible.map((order) => (
-            <OrderItem key={order.id} order={toOrderListModel(order)} />
-          ))}
-        </div>
-        {orders.length === 0 && <p className="text-center text-muted py-8">출고 대기 주문이 없습니다</p>}
+        {tab !== 'shipping' && (
+          <div className="space-y-3">
+            <Card className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-semibold">{farm.name}</h3>
+                <p className="text-sm text-muted">출고 대기 {visible.length}건</p>
+              </div>
+              <ParcelExcelExport
+                orders={excelOrders}
+                farm={farm}
+                onUpdated={() => void loadOrders()}
+                pausedReason={pausedReason}
+              />
+            </Card>
+            {visible.map((order) => orderCard(order, false))}
+          </div>
+        )}
+        {tab === 'shipping' &&
+          [...shippingOrders]
+            .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+            .map((order) => orderCard(order, true))}
+        {tab === 'shipping' && shippingOrders.length === 0 && (
+          <p className="text-center text-muted py-8">배송중인 주문이 없습니다</p>
+        )}
+        {tab !== 'shipping' && visible.length === 0 && (
+          <p className="text-center text-muted py-8">출고 대기 주문이 없습니다</p>
+        )}
       </div>
+      <RegisterTrackingDialog
+        open={registering}
+        orders={pickable}
+        onClose={() => setRegistering(false)}
+        onSaved={() => void loadOrders()}
+      />
+      <AlimtalkSendDialog
+        open={resendOrderId !== null}
+        logId={null}
+        initialKind="tracking"
+        initialOrderId={resendOrderId ?? undefined}
+        onClose={() => setResendOrderId(null)}
+        onSent={() => void loadOrders()}
+      />
     </>
   )
 }

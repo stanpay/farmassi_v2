@@ -31,7 +31,7 @@ import { FarmOrderCreate } from './pages/farm/OrderCreate'
 import { FarmCustomers } from './pages/farm/Customers'
 import { FarmDeposits } from './pages/farm/Deposits'
 import { FarmDepositLedger } from './pages/farm/DepositLedger'
-import { FarmDelivery } from './pages/farm/Delivery'
+import { FarmDelivery, FarmShippingManual } from './pages/farm/Delivery'
 import { FarmShippingHistory } from './pages/farm/ShippingHistory'
 import { FarmProducts } from './pages/farm/Products'
 import { FarmSettings } from './pages/farm/Settings'
@@ -71,15 +71,7 @@ export default function App() {
           <Route index element={<Navigate to="orders/new" replace />} />
           <Route path="home" element={<FarmDashboard />} />
           <Route path="delivery" element={<FarmDelivery />} />
-          <Route
-            path="delivery/manual"
-            element={
-              <AdminShippingManual
-                embedded
-                backTo={`${DEMO_ORDER_CREATE_PATH}/delivery`}
-              />
-            }
-          />
+          <Route path="delivery/manual" element={<FarmShippingManual />} />
           <Route path="delivery/history" element={<FarmShippingHistory />} />
           <Route path="orders" element={<FarmOrders />} />
           <Route path="orders/new" element={<FarmOrderCreate />} />
@@ -107,6 +99,7 @@ export default function App() {
         <Route path="/farm/deposits" element={<RedirectToFarmWorkspace suffix="/deposits" />} />
         <Route path="/farm/deposits/ledger" element={<RedirectToFarmWorkspace suffix="/deposits/ledger" />} />
         <Route path="/farm/delivery" element={<RedirectToFarmWorkspace suffix="/delivery" />} />
+        <Route path="/farm/delivery/manual" element={<RedirectToFarmWorkspace suffix="/delivery/manual" />} />
         <Route path="/farm/auto-sms" element={<RedirectToFarmWorkspace suffix="/auto-sms" />} />
         <Route path="/farm/settings" element={<RedirectToFarmWorkspace suffix="/settings" />} />
         <Route path="/farm/:farmSlug" element={<FarmStore />} />
@@ -199,6 +192,7 @@ export default function App() {
           <Route path="deposits" element={<FarmDeposits />} />
           <Route path="deposits/ledger" element={<FarmDepositLedger />} />
           <Route path="delivery" element={<FarmDelivery />} />
+          <Route path="delivery/manual" element={<FarmShippingManual />} />
           <Route path="delivery/history" element={<FarmShippingHistory />} />
           <Route path="auto-sms" element={<FarmAutoSms />} />
           <Route path="settings" element={<FarmSettings />} />
@@ -278,6 +272,7 @@ export default function App() {
         <Route path="/deposits" element={<RedirectToFarmWorkspace suffix="/deposits" />} />
         <Route path="/deposits/ledger" element={<RedirectToFarmWorkspace suffix="/deposits/ledger" />} />
         <Route path="/delivery" element={<RedirectToFarmWorkspace suffix="/delivery" />} />
+        <Route path="/delivery/manual" element={<RedirectToFarmWorkspace suffix="/delivery/manual" />} />
         <Route path="/settings" element={<RedirectToFarmWorkspace suffix="/settings" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -1,0 +1,61 @@
+import { CARRIER_NAME } from '../../lib/carriers'
+import { formatDateTime } from '../../lib/format'
+import { formatSeconds } from '../../lib/timeFormat'
+import type { Shipment } from '../../types/models'
+import type { OrderRow } from '../../lib/orders'
+
+/** 주문의 살아 있는 송장 (취소 제외, 최근 것). */
+export function liveShipment(order: OrderRow): Shipment | null {
+  const list = (order.shipments ?? []).filter((s) => s.status !== 'cancelled')
+  return list.sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0] ?? null
+}
+
+/** 고른 출고일이 아직 오지 않았으면 대기. 고르지 않았으면 지금 것이다. */
+export function isLaterShipOrder(order: OrderRow, today: string): boolean {
+  return Boolean(order.requested_ship_date && order.requested_ship_date > today)
+}
+
+/** 직접 등록한 송장의 추적 상태 한 줄. */
+export function TrackingLine({ shipment }: { shipment: Shipment | null }) {
+  if (!shipment?.tracking_number) return null
+  const carrier = (shipment.carrier_id && CARRIER_NAME[shipment.carrier_id]) || shipment.provider
+  const via = shipment.started_via === 'webhook' ? '웹훅' : shipment.started_via === 'poll' ? '조회' : '등록 직후 조회'
+  const state = shipment.started_at
+    ? `접수 확인 ${formatDateTime(shipment.started_at)} (${via}) · 배송시작 알림톡 처리`
+    : shipment.tracker_error
+      ? `조회 오류: ${shipment.tracker_error}`
+      : shipment.status === 'registered'
+        ? '택배사 접수 대기 (접수되면 배송중 + 배송시작 알림톡)'
+        : ''
+  const webhook =
+    shipment.started_at || shipment.status !== 'registered'
+      ? ''
+      : shipment.tracker_webhook_expires_at && new Date(shipment.tracker_webhook_expires_at) > new Date()
+        ? `웹훅 대기 중 (만료 ${formatDateTime(shipment.tracker_webhook_expires_at)}, 자동 연장)` +
+          (shipment.tracker_webhook_last_at ? ` · 마지막 웹훅 수신 ${formatSeconds(shipment.tracker_webhook_last_at)}` : '')
+        : shipment.tracker_webhook_error
+          ? `웹훅 등록 실패: ${shipment.tracker_webhook_error} (조회로 대신 확인)`
+          : '웹훅 없음 (10분마다 조회)'
+  const last = shipment.tracker_status_name || shipment.tracker_description
+  return (
+    <div className="mt-2 rounded-lg bg-gray-50 px-3 py-2 text-xs">
+      <p className="font-medium">
+        {carrier} {shipment.tracking_number}
+      </p>
+      {shipment.tracker_first_event_at && (
+        <p className="text-muted">
+          배송시작 {formatSeconds(shipment.tracker_first_event_at)}
+          {shipment.tracker_first_event_name ? ` (${shipment.tracker_first_event_name})` : ''}
+        </p>
+      )}
+      {last && (
+        <p className="text-muted">
+          최근: {last}
+          {shipment.tracker_event_at ? ` (${formatDateTime(shipment.tracker_event_at)})` : ''}
+        </p>
+      )}
+      {state && <p className={shipment.tracker_error ? 'text-red-600' : 'text-muted'}>{state}</p>}
+      {webhook && <p className={shipment.tracker_webhook_error ? 'text-amber-700' : 'text-muted'}>{webhook}</p>}
+    </div>
+  )
+}

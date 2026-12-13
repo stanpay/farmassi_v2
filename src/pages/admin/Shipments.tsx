@@ -6,19 +6,17 @@ import { Header } from '../../components/layout/Header'
 import { OrderItem } from '../../components/shared/OrderItem'
 import { OrderStatusSelect } from '../../components/shared/OrderStatusSelect'
 import { ParcelExcelExport } from '../../components/shared/ParcelExcelExport'
+import { TrackingLine, isLaterShipOrder, liveShipment } from '../../components/shared/TrackingLine'
 import { mergePauseFarms, ShippingPausePanel } from '../../components/shared/ShippingPausePanel'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { adminNavItems } from '../../config/adminNav'
 import { groupOrdersByFarm, toOrderListModel, unwrapFarm, type OrderRow } from '../../lib/orders'
 import { CARRIER_NAME } from '../../lib/carriers'
-import { formatDateTime } from '../../lib/format'
-import { formatSeconds } from '../../lib/timeFormat'
 import type { ParcelFarm } from '../../lib/parcelExcel'
 import { supabase } from '../../lib/supabase'
 import { useOrderDeliveryPlan } from '../../lib/useOrderDeliveryPlan'
 import { pauseCovering, pauseMessage, todayInSeoul, type PauseRange } from '../../lib/deliveryEstimate'
-import type { Shipment } from '../../types/models'
 import { AlimtalkSendDialog } from './AlimtalkSendDialog'
 import type { RecentOrder } from './OrderNoCombobox'
 import { RegisterTrackingDialog } from './RegisterTrackingDialog'
@@ -29,62 +27,6 @@ const ORDER_SELECT =
 /** 주문에 딸려 온 농가 정보 (ORDER_SELECT). 엑셀 양식과 보내는 분 칸에 쓴다. */
 function parcelFarm(order: OrderRow): ParcelFarm {
   return unwrapFarm(order.farms) as unknown as ParcelFarm
-}
-
-/** 주문의 살아 있는 송장 (취소 제외, 최근 것). */
-function liveShipment(order: OrderRow): Shipment | null {
-  const list = (order.shipments ?? []).filter((s) => s.status !== 'cancelled')
-  return list.sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0] ?? null
-}
-
-/** 직접 등록한 송장의 추적 상태 한 줄. */
-function TrackingLine({ shipment }: { shipment: Shipment | null }) {
-  if (!shipment?.tracking_number) return null
-  const carrier = (shipment.carrier_id && CARRIER_NAME[shipment.carrier_id]) || shipment.provider
-  const via = shipment.started_via === 'webhook' ? '웹훅' : shipment.started_via === 'poll' ? '조회' : '등록 직후 조회'
-  const state = shipment.started_at
-    ? `접수 확인 ${formatDateTime(shipment.started_at)} (${via}) · 배송시작 알림톡 처리`
-    : shipment.tracker_error
-      ? `조회 오류: ${shipment.tracker_error}`
-      : shipment.status === 'registered'
-        ? '택배사 접수 대기 (접수되면 배송중 + 배송시작 알림톡)'
-        : ''
-  const webhook =
-    shipment.started_at || shipment.status !== 'registered'
-      ? ''
-      : shipment.tracker_webhook_expires_at && new Date(shipment.tracker_webhook_expires_at) > new Date()
-        ? `웹훅 대기 중 (만료 ${formatDateTime(shipment.tracker_webhook_expires_at)}, 자동 연장)` +
-          (shipment.tracker_webhook_last_at ? ` · 마지막 웹훅 수신 ${formatSeconds(shipment.tracker_webhook_last_at)}` : '')
-        : shipment.tracker_webhook_error
-          ? `웹훅 등록 실패: ${shipment.tracker_webhook_error} (조회로 대신 확인)`
-          : '웹훅 없음 (10분마다 조회)'
-  const last = shipment.tracker_status_name || shipment.tracker_description
-  return (
-    <div className="mt-2 rounded-lg bg-gray-50 px-3 py-2 text-xs">
-      <p className="font-medium">
-        {carrier} {shipment.tracking_number}
-      </p>
-      {shipment.tracker_first_event_at && (
-        <p className="text-muted">
-          배송시작 {formatSeconds(shipment.tracker_first_event_at)}
-          {shipment.tracker_first_event_name ? ` (${shipment.tracker_first_event_name})` : ''}
-        </p>
-      )}
-      {last && (
-        <p className="text-muted">
-          최근: {last}
-          {shipment.tracker_event_at ? ` (${formatDateTime(shipment.tracker_event_at)})` : ''}
-        </p>
-      )}
-      {state && <p className={shipment.tracker_error ? 'text-red-600' : 'text-muted'}>{state}</p>}
-      {webhook && <p className={shipment.tracker_webhook_error ? 'text-amber-700' : 'text-muted'}>{webhook}</p>}
-    </div>
-  )
-}
-
-/** 고른 출고일이 아직 오지 않았으면 대기. 고르지 않았으면 지금 것이다. */
-function isLater(order: OrderRow, today: string): boolean {
-  return Boolean(order.requested_ship_date && order.requested_ship_date > today)
 }
 
 function toPickable(order: OrderRow): RecentOrder {
@@ -150,7 +92,7 @@ export function AdminShipments() {
         shipping.push(order)
         continue
       }
-      if (isLater(order, today)) later.push(order)
+      if (isLaterShipOrder(order, today)) later.push(order)
       else now.push(order)
     }
     return [now, later, shipping]
@@ -256,7 +198,7 @@ export function AdminShipments() {
                 </p>
               </div>
               <ParcelExcelExport
-                orders={tab === 'all' ? group.orders.filter((order) => !isLater(order, today)) : group.orders}
+                orders={tab === 'all' ? group.orders.filter((order) => !isLaterShipOrder(order, today)) : group.orders}
                 farm={parcelFarm(group.orders[0])}
                 onUpdated={() => void loadOrders()}
                 pausedReason={(() => {
