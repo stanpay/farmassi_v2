@@ -98,7 +98,7 @@ function buildForFarms(farms: FarmRow[], select?: string) {
       { key: 'paid', status: 'paid', hours: 3 + farmIndex, name: '박출고' },
       { key: 'packing', status: 'packing', hours: 8 + farmIndex, name: '이발급' },
       { key: 'shipping', status: 'shipping', hours: 20 + farmIndex, name: '최배송' },
-      { key: 'later', status: 'paid', hours: 5 + farmIndex, name: '한나중', later: true },
+      { key: 'later', status: 'paid', hours: 5 + farmIndex, name: '한나중' },
     ] as const
 
     for (const spec of specs) {
@@ -161,7 +161,7 @@ function buildForFarms(farms: FarmRow[], select?: string) {
         deposit_confirmed_at: paidAt,
         deposit_provider: paidAt ? 'manual' : null,
         paid_at: paidAt,
-        requested_ship_date: spec.later ? later : spec.status === 'paid' ? today : null,
+        requested_ship_date: spec.key === 'later' ? later : spec.status === 'paid' ? today : null,
         created_at: created,
         updated_at: created,
         farms: farmJoin,
