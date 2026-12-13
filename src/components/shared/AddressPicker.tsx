@@ -5,6 +5,12 @@ import { Button } from '../ui/Button'
 import { Field, Input } from '../ui/Field'
 import { ErrorText } from '../ui/Feedback'
 import {
+  checkAddressDetail,
+  isAddressDetailCached,
+  summarizeDongs,
+  type AddressDetailCheck,
+} from '../../lib/jusoBuilding'
+import {
   createAddressMap,
   enrichZonecode,
   getCurrentAddress,
@@ -19,6 +25,14 @@ export interface AddressValue {
   addressDetail: string
 }
 
+/** 상세주소 동·호 검수 상태. `ok` 이면 주문·저장을 진행해도 된다. */
+export type AddressDetailStatus = {
+  checking: boolean
+  problem: string | null
+  acknowledged: boolean
+  ok: boolean
+}
+
 interface AddressPickerProps {
   value: AddressValue
   onChange: (value: AddressValue) => void
@@ -26,6 +40,9 @@ interface AddressPickerProps {
   searchTitle?: string
   detailPlaceholder?: string
   detailLabel?: string
+  /** 도로명주소가 잡힌 뒤 상세주소 동·호를 행안부 건물 정보로 검수한다. 기본 true. */
+  verifyDetail?: boolean
+  onDetailStatusChange?: (status: AddressDetailStatus) => void
 }
 
 type OverlayView = 'search' | 'confirm'
@@ -37,6 +54,8 @@ export function AddressPicker({
   searchTitle = '배송지 검색',
   detailPlaceholder = '동·호수, 공동현관 비밀번호 등',
   detailLabel = '상세주소',
+  verifyDetail = true,
+  onDetailStatusChange,
 }: AddressPickerProps) {
   const searchId = useId()
   const [open, setOpen] = useState(false)
@@ -47,9 +66,15 @@ export function AddressPicker({
   const [locating, setLocating] = useState(false)
   const [error, setError] = useState('')
   const [preview, setPreview] = useState<AddressCandidate | null>(null)
+  const [detailCheck, setDetailCheck] = useState<AddressDetailCheck | null>(null)
+  const [detailChecking, setDetailChecking] = useState(false)
+  const [detailAcknowledged, setDetailAcknowledged] = useState(false)
   const mapElRef = useRef<HTMLDivElement>(null)
   const mapCleanupRef = useRef<(() => void) | null>(null)
   const previewRef = useRef<AddressCandidate | null>(null)
+  const checkedRoadRef = useRef('')
+  const onDetailStatusChangeRef = useRef(onDetailStatusChange)
+  onDetailStatusChangeRef.current = onDetailStatusChange
   previewRef.current = preview
 
   function tearDownMap() {
@@ -125,6 +150,60 @@ export function AddressPicker({
       tearDownMap()
     }
   }, [open, view])
+
+  useEffect(() => {
+    if (!verifyDetail || !value.address.trim()) {
+      setDetailCheck(null)
+      setDetailChecking(false)
+      checkedRoadRef.current = ''
+      return
+    }
+
+    const road = value.address.trim()
+    const detail = value.addressDetail
+    const cached = isAddressDetailCached(road, detail)
+    const immediate = cached || checkedRoadRef.current !== road
+    checkedRoadRef.current = road
+    let cancelled = false
+    if (!cached) setDetailChecking(true)
+
+    const timer = window.setTimeout(
+      () => {
+        void checkAddressDetail(road, detail)
+          .then((result) => {
+            if (!cancelled) setDetailCheck(result)
+          })
+          .finally(() => {
+            if (!cancelled) setDetailChecking(false)
+          })
+      },
+      immediate ? 0 : 250,
+    )
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [verifyDetail, value.address, value.addressDetail])
+
+  useEffect(() => {
+    setDetailAcknowledged(false)
+  }, [detailCheck?.problem, value.address])
+
+  const detailProblem = detailCheck?.problem ?? null
+  const detailOk =
+    !verifyDetail ||
+    !value.address.trim() ||
+    (!detailChecking && detailCheck !== null && (!detailProblem || detailAcknowledged))
+
+  useEffect(() => {
+    onDetailStatusChangeRef.current?.({
+      checking: detailChecking,
+      problem: detailProblem,
+      acknowledged: detailAcknowledged,
+      ok: detailOk,
+    })
+  }, [detailChecking, detailProblem, detailAcknowledged, detailOk])
 
   function closeOverlay() {
     tearDownMap()
@@ -224,7 +303,38 @@ export function AddressPicker({
         value={value.addressDetail}
         onChange={(e) => onChange({ ...value, addressDetail: e.target.value })}
         placeholder={detailPlaceholder}
+        disabled={!value.address.trim()}
       />
+      {verifyDetail && value.address.trim() ? (
+        <div className="space-y-2">
+          {detailChecking || detailCheck === null ? (
+            <p className="text-xs text-muted">동·호를 확인하는 중…</p>
+          ) : null}
+          {!detailChecking && detailCheck?.info ? (
+            <p className="text-xs text-muted">
+              {detailCheck.info.buildingName || '이 건물'} ·{' '}
+              {detailCheck.info.apartment ? '공동주택' : '일반 건물'}
+              {detailCheck.info.dongs.length > 0
+                ? ` · ${summarizeDongs(detailCheck.info.dongs)}`
+                : ''}
+            </p>
+          ) : null}
+          {!detailChecking && detailProblem ? (
+            <div className="space-y-2 rounded-xl bg-red-50 px-3 py-2.5">
+              <p className="text-sm text-red-800">{detailProblem}</p>
+              <label className="flex items-start gap-2 text-sm text-red-900">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-red-600"
+                  checked={detailAcknowledged}
+                  onChange={(e) => setDetailAcknowledged(e.target.checked)}
+                />
+                건물 정보와 다르지만 이 주소가 맞습니다
+              </label>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {open
         ? createPortal(
