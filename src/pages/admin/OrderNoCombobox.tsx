@@ -12,6 +12,7 @@ export interface RecentOrder {
   sender_name: string | null
   recipient_name: string | null
   depositor_name: string | null
+  farm_id?: string
   farms: { name: string } | null
 }
 

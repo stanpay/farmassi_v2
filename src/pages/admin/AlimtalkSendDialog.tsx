@@ -3,9 +3,11 @@ import { createPortal } from 'react-dom'
 import { AccountPicker, type ProfileOption } from '../../components/shared/FarmContractFields'
 import { Button } from '../../components/ui/Button'
 import { ErrorText } from '../../components/ui/Feedback'
-import { Input } from '../../components/ui/Field'
+import { Input, Select } from '../../components/ui/Field'
 import { invokeFunction } from '../../lib/functions'
+import { statusLabels } from '../../lib/orderStatus'
 import { supabase } from '../../lib/supabase'
+import type { OrderStatus } from '../../types/models'
 import { OrderNoCombobox, RECENT_ORDER_LIMIT, type RecentOrder } from './OrderNoCombobox'
 
 // 알림톡 수동 발송·재전송 (관리자, 서버 RPC alimtalk-manual).
@@ -55,6 +57,14 @@ function resultText(result: SendResult) {
   return result.skipped ?? result.error ?? result.message ?? '알 수 없는 이유'
 }
 
+/** 주문마다 다른 값. 나머지는 여러 건일 때 위에 두고 한꺼번에 고친다. */
+const INDIVIDUAL_VARS = new Set(['고객명', '주문번호', '상품명', '배송지', '결제금액', '송장번호', '농가명'])
+
+const ORDER_STATUSES = Object.keys(statusLabels) as OrderStatus[]
+
+const chipClass = (on: boolean) =>
+  `rounded-full border px-2.5 py-1 text-xs ${on ? 'border-primary bg-primary text-white' : 'border-gray-200 bg-white'}`
+
 /**
  * logId 가 있으면 그 로그를 재전송, 없으면 새로 수동 발송.
  * initialKind·initialOrderId 를 주면 그 템플릿·주문으로 바로 채운다 (송장 탭의 알림톡 재전송).
@@ -88,6 +98,8 @@ export function AlimtalkSendDialog({
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [results, setResults] = useState<Record<string, SendResult>>({})
+  const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>('')
+  const [farmFilter, setFarmFilter] = useState('')
 
   const resend = Boolean(logId)
   const visibleTemplates = farmId ? templates.filter((t) => t.target === 'order') : templates
@@ -107,7 +119,7 @@ export function AlimtalkSendDialog({
     const key = preparedKey(data)
     setLoaded((list) => (list.some((item) => preparedKey(item) === key) ? list : [...list, data]))
     setValuesByKey((current) => ({ ...current, [key]: data.variables }))
-    setActiveKey(key)
+    setActiveKey(null)
     setResults((current) => {
       const next = { ...current }
       delete next[key]
@@ -153,6 +165,8 @@ export function AlimtalkSendDialog({
     setValuesByKey({})
     setError('')
     setResults({})
+    setStatusFilter('')
+    setFarmFilter('')
     let cancelled = false
     void (async () => {
       try {
@@ -201,7 +215,7 @@ export function AlimtalkSendDialog({
     if (!open || template?.target !== 'order' || recentOrders !== null) return
     let query = supabase
       .from('orders')
-      .select('id, order_no, status, created_at, sender_name, recipient_name, depositor_name, farms(name)')
+      .select('id, order_no, status, created_at, sender_name, recipient_name, depositor_name, farm_id, farms(name)')
       .order('created_at', { ascending: false })
       .limit(RECENT_ORDER_LIMIT)
     if (farmId) query = query.eq('farm_id', farmId)
@@ -292,6 +306,57 @@ export function AlimtalkSendDialog({
     setPending(false)
   }
 
+  const farmOptions = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const order of recentOrders ?? []) {
+      if (order.farm_id && order.farms?.name) map.set(order.farm_id, order.farms.name)
+    }
+    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'ko'))
+  }, [recentOrders])
+
+  const filteredOrders = useMemo(() => {
+    if (!recentOrders) return null
+    return recentOrders.filter((order) => {
+      if (statusFilter && order.status !== statusFilter) return false
+      if (!farmId && farmFilter && order.farm_id !== farmFilter) return false
+      return true
+    })
+  }, [recentOrders, statusFilter, farmFilter, farmId])
+
+  const sharedNames = useMemo(
+    () => (template?.variables ?? []).filter((name) => !INDIVIDUAL_VARS.has(name)),
+    [template],
+  )
+  const individualNames = useMemo(
+    () => (template?.variables ?? []).filter((name) => INDIVIDUAL_VARS.has(name)),
+    [template],
+  )
+
+  function sharedField(name: string) {
+    const vals = loaded.map((item) => (valuesByKey[preparedKey(item)]?.[name] ?? '').trim())
+    const first = vals[0] ?? ''
+    const mixed = vals.some((value) => value !== first)
+    return { value: mixed ? '' : first, mixed }
+  }
+
+  function setShared(name: string, value: string) {
+    setValuesByKey((current) => {
+      const next = { ...current }
+      for (const item of loaded) {
+        const key = preparedKey(item)
+        next[key] = { ...(next[key] ?? {}), [name]: value }
+      }
+      return next
+    })
+  }
+
+  function setItemValue(key: string, name: string, value: string) {
+    setValuesByKey((current) => ({
+      ...current,
+      [key]: { ...(current[key] ?? {}), [name]: value },
+    }))
+  }
+
   const missing = useMemo(() => {
     const names = template?.variables ?? []
     return loaded.some((item) => names.some((name) => !(valuesByKey[preparedKey(item)]?.[name] ?? '').trim()))
@@ -307,7 +372,7 @@ export function AlimtalkSendDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="alimtalk-send-title"
-        className="relative flex max-h-[90vh] w-full max-w-lg flex-col rounded-2xl bg-white shadow-lg"
+        className="relative flex max-h-[90vh] w-full max-w-xl flex-col rounded-2xl bg-white shadow-lg"
       >
         <div className="border-b border-gray-100 px-5 py-4">
           <h2 id="alimtalk-send-title" className="text-lg font-bold">
@@ -344,6 +409,34 @@ export function AlimtalkSendDialog({
 
           {!resend && template?.target === 'order' && (
             <div className="space-y-2">
+              <div className="space-y-1.5">
+                <span className="text-xs font-medium text-muted">주문 상태</span>
+                <div className="flex flex-wrap gap-1.5">
+                  <button type="button" className={chipClass(!statusFilter)} onClick={() => setStatusFilter('')}>
+                    전체
+                  </button>
+                  {ORDER_STATUSES.map((status) => (
+                    <button
+                      key={status}
+                      type="button"
+                      className={chipClass(statusFilter === status)}
+                      onClick={() => setStatusFilter(status)}
+                    >
+                      {statusLabels[status]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {!farmId && farmOptions.length > 0 && (
+                <Select label="농가" value={farmFilter} onChange={(e) => setFarmFilter(e.target.value)}>
+                  <option value="">전체 농가</option>
+                  {farmOptions.map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </Select>
+              )}
               <form
                 className="flex items-start gap-2"
                 onSubmit={(e) => {
@@ -357,7 +450,7 @@ export function AlimtalkSendDialog({
                     selectedIds={selectedOrderIds}
                     value={orderNo}
                     onChange={setOrderNo}
-                    orders={recentOrders}
+                    orders={filteredOrders}
                     onPick={(order) => void toggleOrder(order)}
                   />
                 </div>
@@ -388,47 +481,7 @@ export function AlimtalkSendDialog({
 
           {loaded.length > 0 && template && (
             <>
-              {loaded.length > 1 && (
-                <ul className="space-y-1.5" aria-label="보낼 대상">
-                  {loaded.map((item) => {
-                    const key = preparedKey(item)
-                    const result = results[key]
-                    const active = preparedKey(prepared ?? item) === key
-                    return (
-                      <li
-                        key={key}
-                        className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm ${
-                          active ? 'bg-primary-light' : 'bg-gray-50'
-                        }`}
-                      >
-                        <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setActiveKey(key)}>
-                          <span className="font-medium">
-                            {item.orderNo ?? item.recipientName ?? '대상'}
-                            {item.farmName && <span className="font-normal text-muted"> · {item.farmName}</span>}
-                          </span>
-                          <span className="block text-xs text-muted">
-                            {item.recipientName ? `${item.recipientName} · ` : ''}
-                            {item.recipientPhone ?? '휴대폰 번호 없음'}
-                            {result ? ` · ${resultText(result)}` : ''}
-                          </span>
-                        </button>
-                        {!resend && (
-                          <button
-                            type="button"
-                            className="shrink-0 text-xs text-muted disabled:opacity-50"
-                            disabled={pending}
-                            onClick={() => dropPrepared(key)}
-                          >
-                            빼기
-                          </button>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-
-              {prepared && (
+              {loaded.length === 1 && prepared && (
                 <>
                   <dl className="grid grid-cols-[5rem_1fr] gap-x-2 gap-y-1 rounded-xl bg-gray-50 px-3 py-2 text-sm">
                     <dt className="text-muted">템플릿</dt>
@@ -460,36 +513,104 @@ export function AlimtalkSendDialog({
                       </>
                     )}
                   </dl>
-
                   <div className="space-y-2">
-                    <span className="text-xs font-medium text-muted">
-                      변수 (자동으로 채움, 고칠 수 있음
-                      {loaded.length > 1 ? ` · ${prepared.orderNo ?? prepared.recipientName ?? '이 대상'}만` : ''})
-                    </span>
+                    <span className="text-xs font-medium text-muted">변수 (자동으로 채움, 고칠 수 있음)</span>
                     {template.variables.map((name) => (
                       <Input
-                        key={`${preparedKey(prepared)}-${name}`}
+                        key={name}
                         label={name}
                         value={values[name] ?? ''}
                         maxLength={200}
-                        onChange={(e) => {
-                          const key = preparedKey(prepared)
-                          const next = e.target.value
-                          setValuesByKey((current) => ({
-                            ...current,
-                            [key]: { ...(current[key] ?? {}), [name]: next },
-                          }))
-                        }}
+                        onChange={(e) => setItemValue(preparedKey(prepared), name, e.target.value)}
                         aria-invalid={!(values[name] ?? '').trim()}
                       />
                     ))}
                   </div>
-
                   <div className="space-y-1">
                     <span className="text-xs font-medium text-muted">보낼 내용 미리보기</span>
                     <Preview content={template.content} values={values} />
                     <p className="text-xs text-muted">버튼: {template.buttons.join(', ')}</p>
                   </div>
+                </>
+              )}
+
+              {loaded.length > 1 && (
+                <>
+                  {sharedNames.length > 0 && (
+                    <div className="space-y-2">
+                      <span className="text-xs font-medium text-muted">공통 (고치면 고른 주문 전부에 반영)</span>
+                      {sharedNames.map((name) => {
+                        const field = sharedField(name)
+                        return (
+                          <Input
+                            key={name}
+                            label={name}
+                            value={field.value}
+                            placeholder={field.mixed ? '주문마다 다름' : undefined}
+                            maxLength={200}
+                            onChange={(e) => setShared(name, e.target.value)}
+                          />
+                        )
+                      })}
+                    </div>
+                  )}
+                  <ul className="space-y-1.5" aria-label="보낼 대상">
+                    {loaded.map((item) => {
+                      const key = preparedKey(item)
+                      const result = results[key]
+                      const openItem = activeKey === key
+                      const itemValues = valuesByKey[key] ?? {}
+                      const names = individualNames.length > 0 ? individualNames : template.variables
+                      return (
+                        <li key={key} className="rounded-xl bg-gray-50">
+                          <div className="flex items-start gap-2 px-3 py-2">
+                            <button
+                              type="button"
+                              className="min-w-0 flex-1 text-left text-sm"
+                              aria-expanded={openItem}
+                              onClick={() => setActiveKey((current) => (current === key ? null : key))}
+                            >
+                              <span className="font-medium">
+                                {item.orderNo ?? item.recipientName ?? '대상'}
+                                {item.farmName && <span className="font-normal text-muted"> · {item.farmName}</span>}
+                              </span>
+                              <span className="block text-xs text-muted">
+                                {item.recipientName ? `${item.recipientName} · ` : ''}
+                                {item.recipientPhone ?? '휴대폰 번호 없음'}
+                                {result ? ` · ${resultText(result)}` : ''}
+                                <span className="ml-1">{openItem ? '접기' : '개별 수정'}</span>
+                              </span>
+                            </button>
+                            {!resend && (
+                              <button
+                                type="button"
+                                className="shrink-0 pt-0.5 text-xs text-muted disabled:opacity-50"
+                                disabled={pending}
+                                onClick={() => dropPrepared(key)}
+                              >
+                                빼기
+                              </button>
+                            )}
+                          </div>
+                          {openItem && (
+                            <div className="space-y-2 border-t border-gray-100 px-3 py-3">
+                              {names.map((name) => (
+                                <Input
+                                  key={name}
+                                  label={name}
+                                  value={itemValues[name] ?? ''}
+                                  maxLength={200}
+                                  onChange={(e) => setItemValue(key, name, e.target.value)}
+                                  aria-invalid={!(itemValues[name] ?? '').trim()}
+                                />
+                              ))}
+                              <Preview content={template.content} values={itemValues} />
+                            </div>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
                 </>
               )}
             </>
