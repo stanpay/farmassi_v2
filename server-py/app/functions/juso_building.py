@@ -114,6 +114,15 @@ async def _lookup(road: str, dong: str) -> dict:
         )
         if target is None and (unit_dongs == [""] or (not dong and len(unit_dongs) == 1)):
             target = unit_dongs[0]
+        elif (
+            target is None
+            and not dong
+            and "" in unit_dongs
+            and guessed_hos
+        ):
+            # 동 이름 없는 호 목록이 있는데 '○○동' 별칭이 섞인 오피스텔 등.
+            # 예: 연북로 41 → dongs=['','메르헨하우스3동'], 실호수는 dongNm=''.
+            target = ""
 
         hos = None
         if target is not None:

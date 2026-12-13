@@ -115,6 +115,10 @@ export async function lookupJusoBuilding(
   const unnamedOnly = unitDongs.length === 1 && unitDongs[0] === ''
   if (target === null && (unnamedOnly || (!dong && unitDongs.length === 1))) {
     target = unitDongs[0]
+  } else if (target === null && !dong && unitDongs.includes('') && guessedHos.length > 0) {
+    // 동 이름 없는 호 목록이 있는데 '○○동' 별칭이 섞인 오피스텔 등.
+    // 예: 연북로 41 → dongs=['','메르헨하우스3동'], 실호수는 dongNm=''.
+    target = ''
   }
 
   let hos: string[] | null = null
