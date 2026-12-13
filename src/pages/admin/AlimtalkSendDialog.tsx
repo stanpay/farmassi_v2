@@ -52,6 +52,7 @@ export function AlimtalkSendDialog({
   logId,
   initialKind,
   initialOrderId,
+  farmId,
   onClose,
   onSent,
 }: {
@@ -59,6 +60,8 @@ export function AlimtalkSendDialog({
   logId: string | null
   initialKind?: string
   initialOrderId?: string
+  /** 있으면 그 농가 주문만 고르고, 회원가입 알림은 숨긴다. */
+  farmId?: string
   onClose: () => void
   onSent: () => void
 }) {
@@ -75,7 +78,8 @@ export function AlimtalkSendDialog({
   const [result, setResult] = useState<SendResult | null>(null)
 
   const resend = Boolean(logId)
-  const template = templates.find((t) => t.kind === kind)
+  const visibleTemplates = farmId ? templates.filter((t) => t.target === 'order') : templates
+  const template = visibleTemplates.find((t) => t.kind === kind) ?? templates.find((t) => t.kind === kind)
 
   // 열 때마다 처음 상태로. 재전송이면 그 로그로 바로 채운다.
   useEffect(() => {
@@ -135,13 +139,14 @@ export function AlimtalkSendDialog({
   // 주문 알림 템플릿을 고르면 최신 주문 목록을 읽는다 (드롭다운용).
   useEffect(() => {
     if (!open || template?.target !== 'order' || recentOrders !== null) return
-    void supabase
+    let query = supabase
       .from('orders')
       .select('id, order_no, status, created_at, sender_name, recipient_name, depositor_name, farms(name)')
       .order('created_at', { ascending: false })
       .limit(RECENT_ORDER_LIMIT)
-      .then(({ data }) => setRecentOrders((data as RecentOrder[]) ?? []))
-  }, [open, template?.target, recentOrders])
+    if (farmId) query = query.eq('farm_id', farmId)
+    void query.then(({ data }) => setRecentOrders((data as RecentOrder[]) ?? []))
+  }, [open, template?.target, recentOrders, farmId])
 
   useEffect(() => {
     if (!open) return
@@ -169,7 +174,9 @@ export function AlimtalkSendDialog({
     const no = orderNo.trim().toUpperCase()
     if (!no) return
     setError('')
-    const { data, error: findError } = await supabase.from('orders').select('id').eq('order_no', no).maybeSingle()
+    let query = supabase.from('orders').select('id').eq('order_no', no)
+    if (farmId) query = query.eq('farm_id', farmId)
+    const { data, error: findError } = await query.maybeSingle()
     if (findError) return setError(findError.message)
     if (!data) return setError(`주문번호 ${no} 를 찾지 못했습니다.`)
     await prepare({ orderId: (data as { id: string }).id })
@@ -226,7 +233,7 @@ export function AlimtalkSendDialog({
             <div className="space-y-2">
               <span className="text-xs font-medium text-muted">템플릿</span>
               <div className="flex flex-wrap gap-2">
-                {templates.map((t) => (
+                {visibleTemplates.map((t) => (
                   <button
                     key={t.kind}
                     type="button"

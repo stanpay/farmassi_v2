@@ -6,7 +6,7 @@ import { ParcelExcelExport } from '../../components/shared/ParcelExcelExport'
 import { OrderItem } from '../../components/shared/OrderItem'
 import { OrderStatusSelect } from '../../components/shared/OrderStatusSelect'
 import { ShippingPausePanel } from '../../components/shared/ShippingPausePanel'
-import { TrackingLine, isLaterShipOrder, liveShipment } from '../../components/shared/TrackingLine'
+import { TrackingLine, isLaterShipOrder, isPaidDueToday, liveShipment } from '../../components/shared/TrackingLine'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { DemoFeatureInquiryBanner } from '../../components/demo/DemoFeatureInquiryBanner'
@@ -114,10 +114,10 @@ export function FarmDelivery() {
         continue
       }
       if (isLaterShipOrder(order, today)) later.push(order)
-      else now.push(order)
+      else if (isPaidDueToday(order, today, deliveryPlan(order))) now.push(order)
     }
     return [now, later, shipping]
-  }, [orders, today])
+  }, [orders, today, deliveryPlan])
 
   const pickable = useMemo(
     () => [...orders].sort((a, b) => b.created_at.localeCompare(a.created_at)).map(toPickable),
@@ -128,8 +128,12 @@ export function FarmDelivery() {
     () => orders.filter((order) => order.status === 'packing'),
     [orders],
   )
+  const allOutbound = useMemo(
+    () => orders.filter((order) => order.status === 'paid' || order.status === 'packing'),
+    [orders],
+  )
   const visible =
-    tab === 'all' ? [...nowOrders, ...laterOrders]
+    tab === 'all' ? allOutbound
     : tab === 'packing' ? packingOrders
     : tab === 'now' ? nowOrders
     : tab === 'later' ? laterOrders
@@ -199,7 +203,7 @@ export function FarmDelivery() {
         <div className="space-y-2">
           {([
             [
-              ['all', '전체', nowOrders.length + laterOrders.length],
+              ['all', '전체', allOutbound.length],
               ['packing', '송장 발급 완료', packingOrders.length],
               ['now', '송장 접수', nowOrders.length],
               ['later', '송장 접수 대기', laterOrders.length],
@@ -287,6 +291,7 @@ export function FarmDelivery() {
         logId={null}
         initialKind="tracking"
         initialOrderId={resendOrderId ?? undefined}
+        farmId={farm.id}
         onClose={() => setResendOrderId(null)}
         onSent={() => void loadOrders()}
       />

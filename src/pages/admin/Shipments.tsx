@@ -6,7 +6,7 @@ import { Header } from '../../components/layout/Header'
 import { OrderItem } from '../../components/shared/OrderItem'
 import { OrderStatusSelect } from '../../components/shared/OrderStatusSelect'
 import { ParcelExcelExport } from '../../components/shared/ParcelExcelExport'
-import { TrackingLine, isLaterShipOrder, liveShipment } from '../../components/shared/TrackingLine'
+import { TrackingLine, isLaterShipOrder, isPaidDueToday, liveShipment } from '../../components/shared/TrackingLine'
 import { mergePauseFarms, ShippingPausePanel } from '../../components/shared/ShippingPausePanel'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
@@ -87,6 +87,10 @@ export function AdminShipments() {
     () => orders.filter((order) => order.status === 'packing'),
     [orders],
   )
+  const allOutbound = useMemo(
+    () => orders.filter((order) => order.status === 'paid' || order.status === 'packing'),
+    [orders],
+  )
   const [nowOrders, laterOrders, shippingOrders] = useMemo(() => {
     const now: OrderRow[] = []
     const later: OrderRow[] = []
@@ -97,10 +101,10 @@ export function AdminShipments() {
         continue
       }
       if (isLaterShipOrder(order, today)) later.push(order)
-      else now.push(order)
+      else if (isPaidDueToday(order, today, deliveryPlan(order))) now.push(order)
     }
     return [now, later, shipping]
-  }, [orders, today])
+  }, [orders, today, deliveryPlan])
   // 직접 등록할 수 있는 주문 (최신순). 배송중은 번호 정정용.
   const pickable = useMemo(
     () => [...orders].sort((a, b) => b.created_at.localeCompare(a.created_at)).map(toPickable),
@@ -110,11 +114,11 @@ export function AdminShipments() {
   const groups = useMemo(
     () => {
       if (tab === 'shipping') return []
-      if (tab === 'all') return groupOrdersByFarm([...nowOrders, ...laterOrders])
+      if (tab === 'all') return groupOrdersByFarm(allOutbound)
       if (tab === 'packing') return groupOrdersByFarm(packingOrders)
       return groupOrdersByFarm(tab === 'now' ? nowOrders : laterOrders)
     },
-    [nowOrders, laterOrders, packingOrders, tab],
+    [allOutbound, nowOrders, laterOrders, packingOrders, tab],
   )
   const pauseFarms = useMemo(
     () => mergePauseFarms(groups.map((group) => ({ id: group.farmId, name: group.name }))),
@@ -147,7 +151,7 @@ export function AdminShipments() {
         <div className="space-y-2">
           {([
             [
-              ['all', '전체', nowOrders.length + laterOrders.length],
+              ['all', '전체', allOutbound.length],
               ['packing', '송장 발급 완료', packingOrders.length],
               ['now', '송장 접수', nowOrders.length],
               ['later', '송장 접수 대기', laterOrders.length],

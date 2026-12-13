@@ -15,6 +15,21 @@ export function isLaterShipOrder(order: OrderRow, today: string): boolean {
   return Boolean(order.requested_ship_date && order.requested_ship_date > today)
 }
 
+/**
+ * 송장 접수 탭: 입금완료이고, 오늘(또는 이미 지난 출고일) 나가는 주문.
+ * 고르지 않았으면 계산한 가장 빠른 출고일이 오늘 이전·오늘인 것만.
+ */
+export function isPaidDueToday(
+  order: OrderRow,
+  today: string,
+  plan: { shipDate: string } | null | false | undefined,
+): boolean {
+  if (order.status !== 'paid') return false
+  if (isLaterShipOrder(order, today)) return false
+  if (!plan) return true
+  return plan.shipDate <= today
+}
+
 /** 직접 등록한 송장의 추적 상태 한 줄. */
 export function TrackingLine({ shipment }: { shipment: Shipment | null }) {
   if (!shipment?.tracking_number) return null

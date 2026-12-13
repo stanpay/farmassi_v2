@@ -3,14 +3,14 @@
 작업일: 2026-12-14  
 상태: **레포 코드는 있음 / 운영·dev API 프로세스에 새 코드가 올라가야 함**
 
-SQL 없음. env 없음. **Python 파일 1개 + API 재시작.**
+env 없음. **Python 1개 + API 재시작 + 로그 SELECT 정책 1개.**
 
 ---
 
 ## 왜 필요한가
 
-농가 어드민에는 `/admin/kakao` 같은 알림톡 운영 페이지가 없다.  
-전역 송장 **배송중** 탭에 있던 **알림톡 재전송** 버튼을 농가 송장(`/admin/farms/:farmId/delivery`)에도 붙였다. 이 버튼은 `POST /rpc/alimtalk-manual` 을 친다.
+농가 워크스페이스에 `/admin/farms/:farmId/kakao` (카카오톡) 페이지를 넣었다. 수동 발송·재전송·자기 농가 로그. 템플릿 관리·배송 웹훅·회원가입 알림은 슈퍼 전역 `/admin/kakao` 만.  
+송장 배송중 탭 **알림톡 재전송**과 이 페이지의 발송은 모두 `POST /rpc/alimtalk-manual` 이다.
 
 이 RPC는 원래 **슈퍼어드민만** 통과했다. 일반 어드민(농가 멤버)이 버튼을 누르면 프론트가 있어도 **403** 이다.
 
@@ -23,8 +23,9 @@ SQL 없음. env 없음. **Python 파일 1개 + API 재시작.**
 | 경로 | 내용 |
 |---|---|
 | `server-py/app/functions/alimtalk_manual.py` | `_authorize`: 슈퍼는 전부, 농가 멤버는 자기 농가 주문만 |
+| `doc/alimtalk/sql/apply-alimtalk-logs-farm-members.sql` | 멤버가 자기 농가 `alimtalk_logs` 를 읽게 |
 
-DB 마이그레이션 없음. `register-tracking` 은 원래부터 농가 멤버 허용이라 이번 범위 아님.
+`register-tracking` 은 원래부터 농가 멤버 허용이라 이번 범위 아님.
 
 ---
 
@@ -47,6 +48,13 @@ DB 마이그레이션 없음. `register-tracking` 은 원래부터 농가 멤버
 
 1. 이 커밋이 들어간 코드가 API 호스트에 있게 한다 (git pull 등, 기존 배포와 동일).
 2. API 재시작.
+3. 프론트가 붙는 Postgres 에 로그 읽기 정책:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f doc/alimtalk/sql/apply-alimtalk-logs-farm-members.sql
+```
+
+정책 없으면 농가 카카오톡 페이지에서 발송은 돼도 **로그가 0건**이다 (`alimtalk_logs` 는 슈퍼만 SELECT).
 
 로컬 launchd 예시 (루트 README와 같음):
 
@@ -61,8 +69,9 @@ launchctl kickstart -k gui/$(id -u)/me.lkim.farmassi-api
 ## 확인
 
 1. 슈퍼가 `/admin/kakao` · 전역 송장 재전송 — 이전과 같아야 한다.
-2. 일반 어드민으로 `/admin/farms/:farmId/delivery` → **배송중** → **알림톡 재전송** → 403이 아니어야 한다.
-3. 다른 농가 `orderId` 로 같은 RPC를 치면 403 `"이 주문의 알림톡을 보낼 권한이 없습니다."`
+2. 일반 어드민으로 `/admin/farms/:farmId/kakao` → **수동 발송** → 자기 농가 주문 알림톡. 로그가 보여야 한다.
+3. `/admin/farms/:farmId/delivery` → **배송중** → **알림톡 재전송** → 403이 아니어야 한다.
+4. 다른 농가 `orderId` 로 같은 RPC를 치면 403 `"이 주문의 알림톡을 보낼 권한이 없습니다."`
 
 프론트만 올리고 API를 안 올리면 2번은 계속 `"관리자만 사용할 수 있습니다."` (옛 메시지).
 
@@ -77,6 +86,5 @@ launchctl kickstart -k gui/$(id -u)/me.lkim.farmassi-api
 
 ## 하지 않은 것
 
-- 농가에 `/admin/kakao` 페이지 추가
+- 농가에 템플릿 관리·배송 웹훅 화면
 - 택배사(`carrier_id`) 농가 설정 UI
-- DB ALTER
