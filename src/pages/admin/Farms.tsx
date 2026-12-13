@@ -110,6 +110,7 @@ const farmAddressPickerCopy = {
   emptyHint: '농가 위치를 현재 위치 또는 검색으로 설정해 주세요',
   searchTitle: '농가 주소 검색',
   detailPlaceholder: '건물명, 동·호수 등',
+  verifyDetail: false,
 } as const
 
 
@@ -383,26 +384,36 @@ export function AdminFarms() {
       />
       <div className="px-4 py-4 md:px-6 max-w-5xl mx-auto space-y-3">
         <ErrorText>{error}</ErrorText>
-        <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
-          {(
-            [
-              { id: 'all' as const, label: '전체', count: farms.length },
-              { id: 'active' as const, label: '활성화', count: activeCount },
-              { id: 'inactive' as const, label: '비활성화', count: farms.length - activeCount },
-            ] as const
-          ).map(({ id, label, count }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setVisibilityFilter(id)}
-              className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-                visibilityFilter === id ? 'bg-primary text-white' : 'bg-white text-gray-600 border border-gray-200'
-              }`}
-            >
-              {label}
-              <span className="ml-1 text-xs opacity-70">({count})</span>
-            </button>
-          ))}
+        <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+            {(
+              [
+                { id: 'all' as const, label: '전체', count: farms.length },
+                { id: 'active' as const, label: '활성화', count: activeCount },
+                { id: 'inactive' as const, label: '비활성화', count: farms.length - activeCount },
+              ] as const
+            ).map(({ id, label, count }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setVisibilityFilter(id)}
+                className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+                  visibilityFilter === id ? 'bg-primary text-white' : 'bg-white text-gray-600 border border-gray-200'
+                }`}
+              >
+                {label}
+                <span className="ml-1 text-xs opacity-70">({count})</span>
+              </button>
+            ))}
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            className="shrink-0"
+            onClick={() => navigate('/admin/farms/list-order')}
+          >
+            메인 순서
+          </Button>
         </div>
 
         {showCreate && (

@@ -38,6 +38,7 @@ import { FarmSettings } from './pages/farm/Settings'
 import { FarmAutoSms } from './pages/farm/AutoSms'
 import { AdminDashboard } from './pages/admin/Dashboard'
 import { AdminFarms } from './pages/admin/Farms'
+import { AdminFarmListOrder } from './pages/admin/FarmListOrder'
 import { AdminOrders } from './pages/admin/Orders'
 import { AdminCustomers } from './pages/admin/Customers'
 import { AdminDepositLedger } from './pages/admin/DepositLedger'
@@ -171,6 +172,14 @@ export default function App() {
           element={
             <RequireAdmin>
               <AdminFarms />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/farms/list-order"
+          element={
+            <RequireAdmin>
+              <AdminFarmListOrder />
             </RequireAdmin>
           }
         />

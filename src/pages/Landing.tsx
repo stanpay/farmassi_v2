@@ -12,7 +12,11 @@ import { useAuth } from '../lib/auth'
 import { farmDisplayLocation } from '../lib/format'
 import { kakaoPixelTrack } from '../lib/kakaoPixel'
 import { supabase } from '../lib/supabase'
-import type { Farm } from '../types/models'
+import { parseLandingBlocks, type Farm } from '../types/models'
+
+function farmLandingImage(farm: Farm): string | null {
+  return parseLandingBlocks(farm.landing_blocks).find((block) => block.image_url)?.image_url ?? null
+}
 
 export function Landing() {
   const { user, signOut } = useAuth()
@@ -28,9 +32,29 @@ export function Landing() {
       .select('*')
       .eq('is_active', true)
       .eq('is_listed', true)
+      .order('list_sort_order')
       .order('name')
-      .then(({ data }) => {
-        setFarms((data as Farm[]) ?? [])
+      .then(async ({ data, error }) => {
+        let rows = (data as Farm[]) ?? []
+        if (error) {
+          const fallback = await supabase
+            .from('farms')
+            .select('*')
+            .eq('is_active', true)
+            .eq('is_listed', true)
+            .order('name')
+          rows = (fallback.data as Farm[]) ?? []
+        }
+        setFarms(
+          rows
+            .map((farm) => ({ ...farm, landing_blocks: parseLandingBlocks(farm.landing_blocks) }))
+            .sort((a, b) => {
+              const ao = a.list_sort_order ?? Number.MAX_SAFE_INTEGER
+              const bo = b.list_sort_order ?? Number.MAX_SAFE_INTEGER
+              if (ao !== bo) return ao - bo
+              return a.name.localeCompare(b.name, 'ko')
+            }),
+        )
         setLoading(false)
       })
   }, [])
@@ -114,23 +138,38 @@ export function Landing() {
             </Card>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
-              {filteredFarms.map((farm) => (
-                <Card key={farm.id}>
-                  <p className="font-bold text-gray-900">{farm.name}</p>
-                  <p className="mt-1 text-sm text-muted">{farmDisplayLocation(farm, '지역 미등록')}</p>
-                  {farm.product_summary && (
-                    <p className="mt-1 text-sm text-gray-700">{farm.product_summary}</p>
-                  )}
-                  <Link
-                    to={`/farm/${farm.slug}/landingpage`}
-                    onClick={() => kakaoPixelTrack('cta_view_farm')}
-                  >
-                    <Button className="mt-4" fullWidth>
-                      보러가기
-                    </Button>
-                  </Link>
-                </Card>
-              ))}
+              {filteredFarms.map((farm) => {
+                const imageUrl = farmLandingImage(farm)
+                return (
+                  <Card key={farm.id} className={imageUrl ? 'overflow-hidden p-0' : ''}>
+                    {imageUrl ? (
+                      <div className="aspect-[16/9]">
+                        <img
+                          src={imageUrl}
+                          alt=""
+                          className="h-full w-full object-cover"
+                          loading="lazy"
+                        />
+                      </div>
+                    ) : null}
+                    <div className={imageUrl ? 'p-4' : ''}>
+                      <p className="font-bold text-gray-900">{farm.name}</p>
+                      <p className="mt-1 text-sm text-muted">{farmDisplayLocation(farm, '지역 미등록')}</p>
+                      {farm.product_summary && (
+                        <p className="mt-1 text-sm text-gray-700">{farm.product_summary}</p>
+                      )}
+                      <Link
+                        to={`/farm/${farm.slug}/landingpage`}
+                        onClick={() => kakaoPixelTrack('cta_view_farm')}
+                      >
+                        <Button className="mt-4" fullWidth>
+                          보러가기
+                        </Button>
+                      </Link>
+                    </div>
+                  </Card>
+                )
+              })}
             </div>
           )}
         </section>

@@ -89,6 +89,8 @@ export interface Farm {
   is_active: boolean
   /** 메인 농가 목록 노출 여부. false 여도 slug 주소로는 들어갈 수 있다. */
   is_listed: boolean
+  /** 메인(/) 농가 목록 정렬 순서. 작을수록 위. */
+  list_sort_order?: number
   /** 배송 가능 요일 (0=일 … 6=토). 빈 배열이면 설정 안 함. */
   delivery_days: number[]
   /** 농가 기본 택배사 (Delivery Tracker carrierId). 송장 엑셀 양식을 정한다. */
