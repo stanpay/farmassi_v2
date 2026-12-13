@@ -261,7 +261,7 @@ export function AdminFarmListOrder() {
   }
 
   return (
-    <AppShell navItems={adminNavItems}>
+    <AppShell navItems={adminNavItems} roleLabel="관리자" settingsPath="/admin/none">
       <Header title="메인페이지 순서" subtitle="목록에 노출된 농가" showBack backTo="/admin/farms" />
       <div className="px-4 py-4 md:px-6 max-w-5xl mx-auto space-y-3">
         <ErrorText>{error}</ErrorText>
