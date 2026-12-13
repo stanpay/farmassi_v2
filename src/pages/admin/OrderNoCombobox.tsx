@@ -23,6 +23,7 @@ export const RECENT_ORDER_LIMIT = 100
  * - 칸을 누르면 최신 주문이 최신순으로 뜬다. 입력하면 주문번호·이름·농가로 걸러진다.
  * - 목록에서 고르면 바로 불러온다. 화살표·Enter 로도 고를 수 있다.
  * - 목록에 없는 (오래된) 주문은 번호를 다 입력하고 Enter 나 '불러오기' (정확히 일치하는 번호로 찾음).
+ * - multiple 이면 목록이 열린 채로 여러 건을 고른다. 이미 고른 건을 다시 누르면 뺀다.
  */
 export function OrderNoCombobox({
   value,
@@ -30,6 +31,8 @@ export function OrderNoCombobox({
   orders,
   onPick,
   emptyText,
+  multiple = false,
+  selectedIds = [],
 }: {
   value: string
   onChange: (value: string) => void
@@ -37,9 +40,12 @@ export function OrderNoCombobox({
   onPick: (order: RecentOrder) => void
   /** 목록에 없을 때 안내 (기본: 최신 N건에 없음) */
   emptyText?: string
+  multiple?: boolean
+  selectedIds?: string[]
 }) {
   const [show, setShow] = useState(false)
   const [active, setActive] = useState(-1)
+  const selected = useMemo(() => new Set(selectedIds), [selectedIds])
   const q = value.trim().toLowerCase()
   const matches = useMemo(() => {
     const list = orders ?? []
@@ -51,8 +57,10 @@ export function OrderNoCombobox({
   }, [orders, q])
 
   function pick(order: RecentOrder) {
-    setShow(false)
-    setActive(-1)
+    if (!multiple) {
+      setShow(false)
+      setActive(-1)
+    }
     onPick(order)
   }
 
@@ -61,7 +69,7 @@ export function OrderNoCombobox({
       <Input
         label="주문번호"
         value={value}
-        placeholder="눌러서 최신 주문 고르기, 또는 번호 입력"
+        placeholder={multiple ? '눌러서 최신 주문 여러 건 고르기, 또는 번호 입력' : '눌러서 최신 주문 고르기, 또는 번호 입력'}
         role="combobox"
         aria-expanded={show}
         aria-controls="alimtalk-order-list"
@@ -91,6 +99,9 @@ export function OrderNoCombobox({
             // 목록에서 고른 상태면 그 주문. 아니면 폼 제출(정확한 번호로 찾기)로 넘긴다.
             e.preventDefault()
             pick(matches[active])
+          } else if (e.key === ' ' && multiple && active >= 0) {
+            e.preventDefault()
+            pick(matches[active])
           } else if (e.key === 'Escape') {
             e.stopPropagation()
             setShow(false)
@@ -116,18 +127,32 @@ export function OrderNoCombobox({
               <li
                 key={o.id}
                 role="option"
-                aria-selected={i === active}
+                aria-selected={multiple ? selected.has(o.id) : i === active}
                 // 입력칸 blur 보다 먼저 고르도록 mousedown 에서 처리한다.
                 onMouseDown={(e) => {
                   e.preventDefault()
                   pick(o)
                 }}
                 className={`cursor-pointer border-b border-gray-50 px-3 py-2 text-sm last:border-0 ${
-                  i === active ? 'bg-primary/10' : 'hover:bg-gray-50'
+                  i === active ? 'bg-primary/10' : selected.has(o.id) ? 'bg-primary-light' : 'hover:bg-gray-50'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium">{o.order_no}</span>
+                  <span className="flex min-w-0 items-center gap-2 font-medium">
+                    {multiple && (
+                      <span
+                        aria-hidden
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] ${
+                          selected.has(o.id)
+                            ? 'border-primary bg-primary text-white'
+                            : 'border-gray-300 bg-white text-transparent'
+                        }`}
+                      >
+                        ✓
+                      </span>
+                    )}
+                    {o.order_no}
+                  </span>
                   <span className="text-xs text-muted">{statusLabels[o.status] ?? o.status}</span>
                 </div>
                 <div className="text-xs text-muted">
