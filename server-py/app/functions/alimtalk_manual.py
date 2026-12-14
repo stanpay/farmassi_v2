@@ -153,16 +153,30 @@ async def alimtalk_manual(ctx: FnCtx) -> FnResult:
             payload = await _log_payload(ctx, log)
         else:
             payload = await _payload(ctx, kind, order_id, user_id, allow_missing=True)
+            # 로그 재전송 미리보기: 그 로그 번호만 (자동 발송의 최대 2통과 구분).
+            if log_id and "skipped" not in payload:
+                payload = {
+                    **payload,
+                    "phone": log["phone"],
+                    "receivers": [{"phone": log["phone"], "name": payload.get("name")}],
+                }
         if "skipped" in payload:
             return fail(payload["skipped"])
+        receivers = payload.get("receivers") or (
+            [{"phone": payload["phone"], "name": payload["name"]}]
+            if payload.get("phone") else []
+        )
+        names = [str(r.get("name") or "").strip() for r in receivers if str(r.get("name") or "").strip()]
+        phones = [_mask(r.get("phone")) for r in receivers if _mask(r.get("phone"))]
         return ok({
             "kind": kind,
             "orderId": payload["order_id"],
             "userId": payload["user_id"],
             "orderNo": payload["order_no"],
             "farmName": payload["farm_name"],
-            "recipientName": payload["name"],
-            "recipientPhone": _mask(payload["phone"]),
+            "recipientName": " · ".join(names) if names else payload["name"],
+            "recipientPhone": " · ".join(p for p in phones if p) if phones else _mask(payload["phone"]),
+            "receiverCount": len(receivers) if receivers else (1 if payload.get("phone") else 0),
             "variables": payload["variables"],
             # 주문·회원이 없는 로그 재전송: 받는 사람은 그 로그의 번호다.
             "fromLog": bool(payload.get("from_log")),
@@ -200,14 +214,34 @@ async def alimtalk_manual(ctx: FnCtx) -> FnResult:
                 return fail("재전송하려는 원래 로그와 종류·대상이 다릅니다.")
         if "skipped" in payload:
             return fail(payload["skipped"])
-        if not normalize_phone(payload["phone"]):
+        receivers = payload.get("receivers") or (
+            [{"phone": payload["phone"], "name": payload["name"]}]
+            if payload.get("phone") else []
+        )
+        # 특정 로그 재전송: 그 로그에 찍힌 번호 1통만. 신규 수동 발송은 receivers 전부(배송 최대 2).
+        if original is not None:
+            receivers = [{"phone": original["phone"], "name": payload.get("name")}]
+        elif payload.get("from_log"):
+            receivers = [{"phone": payload["phone"], "name": payload["name"]}]
+        if not any(normalize_phone(r.get("phone")) for r in receivers):
             return fail("받는 사람 휴대폰 번호가 없습니다.")
 
-        result = await send_alimtalk(
-            ctx.admin, kind=kind, phone=payload["phone"], name=payload["name"],
-            variables=variables, sender_key=payload["sender_key"], order_id=payload["order_id"],
-            user_id=payload["user_id"], farm_id=payload["farm_id"], force=True,
-            sent_by=ctx.user_id, resend_of=resend_of)
-        return ok(result)
+        results: list[dict[str, Any]] = []
+        for receiver in receivers:
+            per_vars = dict(variables)
+            if "고객명" in per_vars and receiver.get("name"):
+                per_vars["고객명"] = receiver["name"]
+            results.append(await send_alimtalk(
+                ctx.admin, kind=kind, phone=receiver.get("phone"), name=receiver.get("name"),
+                variables=per_vars, sender_key=payload["sender_key"], order_id=payload["order_id"],
+                user_id=payload["user_id"], farm_id=payload["farm_id"], force=True,
+                sent_by=ctx.user_id, resend_of=resend_of))
+        if len(results) == 1:
+            return ok(results[0])
+        return ok({
+            "sent": any(r.get("sent") for r in results),
+            "results": results,
+            "message": f"{sum(1 for r in results if r.get('sent'))}/{len(results)}건 발송",
+        })
 
     return fail("action 은 templates·prepare·send 중 하나여야 합니다.")
