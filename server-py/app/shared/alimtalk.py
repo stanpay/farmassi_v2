@@ -5,8 +5,9 @@
 알리고는 등록된 템플릿과 글자 하나라도 다르면 `U`(템플릿 불일치)로 떨어뜨린다.
 
   - 발송 실패는 여기서 삼키고 로그만 남긴다. 입금 확정·상태 변경을 되돌리지 않는다.
-  - 같은 주문·같은 종류는 한 번만 보낸다 (alimtalk_logs). 상태를 오가며 다시
+  - 같은 주문·같은 종류·같은 번호는 한 번만 보낸다 (alimtalk_logs). 상태를 오가며 다시
     눌러도 손님이 같은 문자를 두 번 받지 않게 하려는 것이다.
+    배송시작·배송완료는 받는 분 + (입금자→프로필→보내는 분 중 첫 다른 번호)로 최대 2통.
   - 재시도: 연결 자체가 안 된 경우(요청이 알리고에 닿지 않음)만 다시 보낸다.
     응답을 못 받은 경우는 이미 발송됐을 수 있어 다시 보내지 않는다.
   - 알림톡이 실패하면(차단·미가입 등) 알리고가 같은 내용을 문자로 보낸다(failover).
@@ -202,11 +203,18 @@ async def _post(data: dict[str, Any], attempts: int = 3) -> dict[str, Any]:
 
 
 async def _already_sent(conn: asyncpg.Connection, kind: str, order_id: str | None,
-                        user_id: str | None) -> bool:
+                        user_id: str | None, phone: str | None = None) -> bool:
+    """성공 발송이 이미 있으면 True. 주문 알림은 번호까지 같아야 중복으로 본다(배송 최대 2통)."""
     if order_id:
-        row = await conn.fetchval(
-            "select 1 from public.alimtalk_logs where kind = $1 and order_id = $2 and sent limit 1",
-            kind, order_id)
+        if phone:
+            row = await conn.fetchval(
+                """select 1 from public.alimtalk_logs
+                    where kind = $1 and order_id = $2 and phone = $3 and sent limit 1""",
+                kind, order_id, phone)
+        else:
+            row = await conn.fetchval(
+                "select 1 from public.alimtalk_logs where kind = $1 and order_id = $2 and sent limit 1",
+                kind, order_id)
     elif user_id:
         row = await conn.fetchval(
             "select 1 from public.alimtalk_logs where kind = $1 and user_id = $2 and sent limit 1",
@@ -283,7 +291,7 @@ async def send_alimtalk(
             else:
                 await conn.execute("select pg_advisory_lock(hashtext($1))", lock_key)
             try:
-                if await _already_sent(conn, kind, order_id, user_id):
+                if await _already_sent(conn, kind, order_id, user_id, receiver):
                     return {"sent": False, "skipped": "이미 보냈습니다."}
                 return await _send(conn, tpl, code, base, kind=kind, receiver=receiver, name=name,
                                    variables=variables, sender_key=sender_key)
@@ -339,6 +347,59 @@ async def _send(conn: asyncpg.Connection, tpl: dict[str, Any], code: str, base: 
 
 # ---- 주문 알림 ----------------------------------------------------------------
 
+SHIPPING_KINDS = ("tracking", "delivered")
+
+
+def _display_name(*candidates: Any) -> str:
+    for value in candidates:
+        text = (str(value) if value is not None else "").strip()
+        if text:
+            return text
+    return "고객"
+
+
+def _order_done_receiver(order: dict[str, Any]) -> dict[str, str] | None:
+    """주문완료: 입금자 → 프로필 → 보내는 분 → 받는 분 (1통)."""
+    candidates = (
+        (order.get("depositor_phone"), order.get("depositor_name")),
+        (order.get("customer_phone"), order.get("customer_name")),
+        (order.get("sender_phone"), order.get("sender_name")),
+        (order.get("recipient_phone"), order.get("recipient_name")),
+    )
+    for raw_phone, raw_name in candidates:
+        phone = normalize_phone(raw_phone if isinstance(raw_phone, str) else None)
+        if phone:
+            return {"phone": phone, "name": _display_name(raw_name), "role": "primary"}
+    return None
+
+
+def _shipping_receivers(order: dict[str, Any]) -> list[dict[str, str]]:
+    """배송시작·배송완료: 받는 분 항상 + 입금자→프로필→보내는 분 중 첫 '다른' 번호. 최대 2통."""
+    recipient_phone = normalize_phone(
+        order.get("recipient_phone") if isinstance(order.get("recipient_phone"), str) else None)
+    receivers: list[dict[str, str]] = []
+    if recipient_phone:
+        receivers.append({
+            "phone": recipient_phone,
+            "name": _display_name(order.get("recipient_name")),
+            "role": "recipient",
+        })
+
+    for raw_phone, raw_name, role in (
+        (order.get("depositor_phone"), order.get("depositor_name"), "depositor"),
+        (order.get("customer_phone"), order.get("customer_name"), "customer"),
+        (order.get("sender_phone"), order.get("sender_name"), "sender"),
+    ):
+        phone = normalize_phone(raw_phone if isinstance(raw_phone, str) else None)
+        if not phone:
+            continue
+        if recipient_phone and phone == recipient_phone:
+            break
+        receivers.append({"phone": phone, "name": _display_name(raw_name), "role": role})
+        break
+    return receivers
+
+
 async def _order_context(conn: asyncpg.Connection, order_id: str) -> dict[str, Any] | None:
     order = await conn.fetchrow(
         """select o.*, f.name as farm_name, f.aligo_sender_key, f.delivery_days,
@@ -356,16 +417,7 @@ async def _order_context(conn: asyncpg.Connection, order_id: str) -> dict[str, A
     if len(names) > 1:
         product = f"{product} 외 {len(names) - 1}건"
 
-    o = dict(order)
-    return {
-        "order": o,
-        "product": product,
-        # 알림은 입금자(주문자)에게 간다. 보내는 분·수령인은 선물 배송용이다.
-        "phone": (o.get("depositor_phone") or o.get("customer_phone")
-                  or o.get("sender_phone") or o.get("recipient_phone")),
-        "name": (o.get("depositor_name") or o.get("customer_name") or o.get("sender_name")
-                 or o.get("recipient_name")),
-    }
+    return {"order": dict(order), "product": product}
 
 
 async def _estimated_arrival(conn: asyncpg.Connection, order: dict[str, Any]) -> str:
@@ -393,10 +445,13 @@ ORDER_KINDS = ("order_done", "tracking", "delivered")
 
 async def order_payload(conn: asyncpg.Connection, kind: str, order_id: str,
                         *, allow_missing: bool = False) -> dict[str, Any]:
-    """주문 알림 1건에 들어갈 수신자·변수. 자동 발송과 수동 발송이 같은 값을 쓴다.
+    """주문 알림에 들어갈 수신자·변수. 자동 발송과 수동 발송이 같은 값을 쓴다.
 
     allow_missing=True(수동 발송 미리 채우기)면 송장이 없어도 빈 값으로 돌려준다.
     그렇지 않으면 {'skipped': 사유} 를 돌려준다.
+
+    receivers: [{phone, name, role}, ...] — 주문완료 1명, 배송시작·완료는 최대 2명.
+    phone/name 은 첫 수신자(하위 호환·미리보기용).
     """
     if kind not in ORDER_KINDS:
         return {"skipped": f"알 수 없는 종류: {kind}"}
@@ -404,11 +459,19 @@ async def order_payload(conn: asyncpg.Connection, kind: str, order_id: str,
     if not ctx:
         return {"skipped": "주문을 찾을 수 없습니다."}
     order = ctx["order"]
+    if kind in SHIPPING_KINDS:
+        receivers = _shipping_receivers(order)
+    else:
+        one = _order_done_receiver(order)
+        receivers = [one] if one else []
+    if not receivers:
+        return {"skipped": "수신 번호가 없습니다."}
+
     variables: dict[str, Any] = {
         "농가명": order["farm_name"],
         "주문번호": order["order_no"],
         "상품명": ctx["product"],
-        "고객명": ctx["name"] or "고객",
+        "고객명": receivers[0]["name"],
     }
     if kind == "order_done":
         address = " ".join(x for x in (order["address"], order.get("address_detail")) if x)
@@ -431,8 +494,9 @@ async def order_payload(conn: asyncpg.Connection, kind: str, order_id: str,
         }
     names = template_variables(kind)
     return {
-        "phone": ctx["phone"],
-        "name": ctx["name"],
+        "phone": receivers[0]["phone"],
+        "name": receivers[0]["name"],
+        "receivers": receivers,
         "variables": {k: ("" if variables.get(k) is None else str(variables[k])) for k in names},
         "sender_key": order.get("aligo_sender_key"),
         "order_id": str(order["id"]),
@@ -456,15 +520,34 @@ async def signup_payload(conn: asyncpg.Connection, user_id: str) -> dict[str, An
 
 
 async def notify_order(conn: asyncpg.Connection, kind: str, order_id: str) -> dict[str, Any]:
-    """주문 알림톡(order_done·tracking·delivered). 예외를 올리지 않는다."""
+    """주문 알림톡(order_done·tracking·delivered). 예외를 올리지 않는다.
+
+    배송시작·배송완료는 receivers 전원에게 보낸다(최대 2). 한 명이라도 성공하면 sent=True.
+    """
     try:
         payload = await order_payload(conn, kind, order_id)
         if "skipped" in payload:
             return {"sent": False, "skipped": payload["skipped"]}
-        return await send_alimtalk(
-            conn, kind=kind, phone=payload["phone"], name=payload["name"],
-            variables=payload["variables"], sender_key=payload["sender_key"],
-            order_id=payload["order_id"], user_id=payload["user_id"], farm_id=payload["farm_id"])
+        results: list[dict[str, Any]] = []
+        for receiver in payload.get("receivers") or [
+            {"phone": payload["phone"], "name": payload["name"]},
+        ]:
+            variables = dict(payload["variables"])
+            if "고객명" in variables:
+                variables["고객명"] = receiver["name"]
+            results.append(await send_alimtalk(
+                conn, kind=kind, phone=receiver["phone"], name=receiver["name"],
+                variables=variables, sender_key=payload["sender_key"],
+                order_id=payload["order_id"], user_id=payload["user_id"],
+                farm_id=payload["farm_id"]))
+        sent_any = any(r.get("sent") for r in results)
+        if len(results) == 1:
+            return results[0]
+        return {
+            "sent": sent_any,
+            "results": results,
+            "skipped": None if sent_any else (results[-1].get("skipped") if results else "수신 번호가 없습니다."),
+        }
     except Exception as error:  # noqa: BLE001
         print("주문 알림톡 실패", kind, order_id, error)
         await _log_prepare_failure(conn, kind, order_id, error)

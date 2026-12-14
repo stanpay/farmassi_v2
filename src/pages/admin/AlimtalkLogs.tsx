@@ -344,7 +344,11 @@ export function AdminAlimtalkLogs({ scopedFarmId }: { scopedFarmId?: string } = 
                       <dt className="text-muted">수신 번호</dt>
                       <dd>
                         {formatPhone(row.phone)}
-                        <span className="ml-1 text-muted">(입금자 연락처 우선)</span>
+                        <span className="ml-1 text-muted">
+                          {row.kind === 'tracking' || row.kind === 'delivered'
+                            ? '(받는 분 + 입금자 등, 번호 다를 때)'
+                            : '(입금자 연락처 우선)'}
+                        </span>
                       </dd>
                       <dt className="text-muted">발신 번호</dt>
                       <dd>
