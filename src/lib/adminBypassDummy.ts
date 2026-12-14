@@ -152,6 +152,7 @@ function buildForFarms(farms: FarmRow[], select?: string) {
         address_detail: '미리보기',
         request_memo: '[미리보기 더미]',
         depositor_name: spec.name,
+        depositor_phone: '01000001111',
         sender_name: spec.name,
         sender_phone: '01000001111',
         total_amount: amount,

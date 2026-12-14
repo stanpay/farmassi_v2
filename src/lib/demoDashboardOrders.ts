@@ -90,6 +90,7 @@ export function demoDashboardOrders(farmId: string, year = 2026): OrderRow[] {
       deposit_confirmed_by: null,
       deposit_provider: seed.status === 'pending_deposit' ? null : 'manual',
       depositor_name: seed.name,
+      depositor_phone: seed.phone ?? null,
       sender_name: seed.name,
       sender_phone: null,
       sender_address: null,

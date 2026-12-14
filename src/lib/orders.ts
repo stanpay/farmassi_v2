@@ -104,6 +104,7 @@ export function toOrderListModel(
       : null,
     senderAddressDetail: order.sender_address_detail,
     depositorName: order.depositor_name,
+    depositorPhone: order.depositor_phone,
     // 배송비는 total_amount 에 이미 들어 있다. 빼서 상품 합계를 만든다.
     shippingFee: order.shipping_fee ?? 0,
     itemsAmount: order.total_amount - (order.shipping_fee ?? 0),
