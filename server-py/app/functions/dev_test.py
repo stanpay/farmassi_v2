@@ -7,7 +7,7 @@ RPC `dev-test` — dev 시험 도구 (DEV_TEST_TOOLS=1 인 서버에서만, 슈�
     → 뱅크다가 주는 거래 1건과 같은 모양을 만들어 운영과 같은 처리(process_bankda_row)에 넣는다.
   - 택배: 실제 송장이 없다. → 9999 로 시작하는 시험 번호를 등록하고, 택배사 기록(접수·배달완료)은
     delivery_tracker.TEST_EVENTS 로 흉내 낸다. 웹훅은 실제 공개 주소로 보내 받은 시각이 실제로 찍힌다.
-알림톡은 DEV_TEST_TOOLS=1 이라 보내지 않는다 (send_alimtalk 이 건너뜀).
+알림톡은 그 주문 번호가 ALIMTALK_ALLOWED_PHONES 에 있을 때만 실제로 나간다.
 
   action=status                         → {enabled}
   action=inspect   {orderId}            → 주문 상태·받는 번호(가림)·허용 여부·기록 수
