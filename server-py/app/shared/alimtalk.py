@@ -11,8 +11,9 @@
     응답을 못 받은 경우는 이미 발송됐을 수 있어 다시 보내지 않는다.
   - 알림톡이 실패하면(차단·미가입 등) 알리고가 같은 내용을 문자로 보낸다(failover).
     ALIGO_SENDER(대체문자 발신번호)가 없으면 대체문자 없이 보낸다.
-  - ALIMTALK_ALLOWED_PHONES 가 있으면 그 번호로만 보낸다. 개발 서버 DB 에는
-    실제 손님 번호가 있어서, 시험 중에 손님에게 나가지 않게 막는 장치다.
+  - ALIMTALK_ALLOWED_PHONES 가 있으면 그 번호로만 보낸다. (운영·로컬 시험용)
+  - DEV_TEST_TOOLS=1 (dev API) 에서는 알림톡을 보내지 않는다. 개발 DB 에 실제 손님
+    번호가 있어 시험 중 손님에게 나가지 않게 막는다. 운영에는 이 env 가 없다.
 """
 from __future__ import annotations
 
@@ -171,11 +172,18 @@ def template_code(kind: str) -> str:
     return (os.environ.get(tpl["env"]) or tpl["code"]).strip()
 
 
+def _dev_alimtalk_disabled() -> bool:
+    """dev API(DEV_TEST_TOOLS=1)에서는 알림톡·대체문자를 보내지 않는다."""
+    return (os.environ.get("DEV_TEST_TOOLS") or "").strip() == "1"
+
+
 def _allowed(phone: str) -> bool:
+    if _dev_alimtalk_disabled():
+        return False
     raw = (os.environ.get("ALIMTALK_ALLOWED_PHONES") or "").strip()
     if not raw:
         return True
-    return phone in {normalize_phone(p) for p in raw.split(",")}
+    return phone in {normalize_phone(p) for p in raw.split(",") if p.strip()} - {None}
 
 
 async def _post(data: dict[str, Any], attempts: int = 3) -> dict[str, Any]:
@@ -260,6 +268,8 @@ async def send_alimtalk(
         if not receiver:
             return {"sent": False, "skipped": "수신 번호가 없습니다."}
         if not _allowed(receiver):
+            if _dev_alimtalk_disabled():
+                return {"sent": False, "skipped": "dev 서버: 알림톡이 꺼져 있습니다."}
             return {"sent": False, "skipped": "ALIMTALK_ALLOWED_PHONES 에 없는 번호입니다."}
         # 같은 주문·종류를 여러 경로(입금 확인 훅, 화면, 누락 확인 루프)가 동시에 보내지 않게
         # 확인→발송→기록을 한 번에 하나만. 수동 발송(force)은 일부러 다시 보내는 것이라 잠그지 않는다.
