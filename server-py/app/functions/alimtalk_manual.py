@@ -14,7 +14,7 @@ RPC `alimtalk-manual` — 알림톡 수동 발송·재전송.
   - 받는 번호와 발신 채널(senderkey)은 요청에서 받지 않고 서버가 주문·프로필에서 정한다.
     주문·회원이 없는 로그(시험 발송, 주문 삭제)의 재전송은 그 로그에 남은 번호로 보낸다.
   - 같은 주문·종류를 이미 보냈어도 보낸다(force). 누가 보냈는지·원래 로그를 남긴다.
-  - ALIMTALK_ALLOWED_PHONES(개발 서버)와 알리고 키 없음(운영 꺼짐) 규칙은 그대로 따른다.
+  - DEV_TEST_TOOLS=1(dev)·ALIMTALK_ALLOWED_PHONES·알리고 키 없음(운영 꺼짐) 규칙은 그대로 따른다.
 """
 from __future__ import annotations
 
