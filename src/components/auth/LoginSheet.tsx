@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ErrorText } from '../ui/Feedback'
 import { useAuth } from '../../lib/auth'
 import { kakaoPixelLogin, kakaoPixelTrack } from '../../lib/kakaoPixel'
@@ -47,14 +47,18 @@ export function LoginSheetProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
 
-  const closeLogin = useCallback(() => {
-    const target = dismissTo
+  const closeSheetOnly = useCallback(() => {
     setOpen(false)
     setError('')
     setPending(false)
     setDismissTo(null)
+  }, [])
+
+  const closeLogin = useCallback(() => {
+    const target = dismissTo
+    closeSheetOnly()
     if (target) navigate(target, { replace: true })
-  }, [dismissTo, navigate])
+  }, [closeSheetOnly, dismissTo, navigate])
 
   const openLogin = useCallback((options?: OpenLoginOptions) => {
     setNext(safeNext(options?.next))
@@ -110,6 +114,28 @@ export function LoginSheetProvider({ children }: { children: ReactNode }) {
               >
                 <div className="mx-auto mb-5 h-1 w-10 rounded-full bg-gray-200" />
                 <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <h2 className="text-lg font-bold text-gray-900">카카오 로그인</h2>
+                    <p className="text-sm leading-5 text-muted">
+                      카카오로 회원가입·로그인하면{' '}
+                      <Link
+                        to="/terms"
+                        className="font-medium text-gray-800 underline-offset-2 hover:underline"
+                        onClick={closeSheetOnly}
+                      >
+                        이용약관
+                      </Link>
+                      에 동의한 것으로 봅니다. 개인정보는{' '}
+                      <Link
+                        to="/privacy"
+                        className="font-medium text-gray-800 underline-offset-2 hover:underline"
+                        onClick={closeSheetOnly}
+                      >
+                        개인정보 처리방침
+                      </Link>
+                      에 따라 처리됩니다.
+                    </p>
+                  </div>
                   <ErrorText>{error}</ErrorText>
                   <KakaoLoginButton
                     disabled={pending}
