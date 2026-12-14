@@ -116,7 +116,7 @@ export function DepositConfirmExtra({
 
   return (
     <div className="mt-3 space-y-2">
-      <p className="text-xs text-muted">입금자명 {depositCode}</p>
+      <p className="text-xs text-muted">입금코드 {depositCode}</p>
       <select
         aria-label="입금 내역"
         className="w-full rounded-lg border border-gray-200 px-3 py-1.5 text-xs"
