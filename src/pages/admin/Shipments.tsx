@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ClipboardPen, History, PenLine } from 'lucide-react'
+import { ClipboardPen, FileSpreadsheet, History, PenLine } from 'lucide-react'
 import { AppShell } from '../../components/layout/AppShell'
 import { Header } from '../../components/layout/Header'
 import { FarmFilterChips } from '../../components/shared/FarmFilterChips'
@@ -20,6 +20,7 @@ import { useOrderDeliveryPlan } from '../../lib/useOrderDeliveryPlan'
 import { pauseCovering, pauseMessage, todayInSeoul, type PauseRange } from '../../lib/deliveryEstimate'
 import { AlimtalkSendDialog } from './AlimtalkSendDialog'
 import type { RecentOrder } from './OrderNoCombobox'
+import { BulkRegisterTrackingDialog } from './BulkRegisterTrackingDialog'
 import { RegisterTrackingDialog } from './RegisterTrackingDialog'
 
 const ORDER_SELECT =
@@ -31,6 +32,7 @@ function parcelFarm(order: OrderRow): ParcelFarm {
 }
 
 function toPickable(order: OrderRow): RecentOrder {
+  const farm = parcelFarm(order)
   return {
     id: order.id,
     order_no: order.order_no,
@@ -39,7 +41,7 @@ function toPickable(order: OrderRow): RecentOrder {
     sender_name: order.sender_name ?? null,
     recipient_name: order.recipient_name ?? null,
     depositor_name: order.depositor_name ?? null,
-    farms: { name: unwrapFarm(order.farms).name },
+    farms: { name: farm.name, carrier_id: farm.carrier_id },
   }
 }
 
@@ -54,6 +56,7 @@ export function AdminShipments() {
    */
   const [tab, setTab] = useState<'all' | 'packing' | 'now' | 'later' | 'shipping'>('now')
   const [registering, setRegistering] = useState(false)
+  const [bulkRegistering, setBulkRegistering] = useState(false)
   // 배송중 탭의 '알림톡 재전송' 대상 주문
   const [resendOrderId, setResendOrderId] = useState<string | null>(null)
 
@@ -198,10 +201,16 @@ export function AdminShipments() {
                 </button>
               ))}
               {index === 0 && (
-                <Button size="sm" className="ml-auto" onClick={() => setRegistering(true)}>
-                  <ClipboardPen className="h-4 w-4" />
-                  직접 등록
-                </Button>
+                <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                  <Button size="sm" variant="outline" onClick={() => setBulkRegistering(true)}>
+                    <FileSpreadsheet className="h-4 w-4" />
+                    엑셀 등록
+                  </Button>
+                  <Button size="sm" onClick={() => setRegistering(true)}>
+                    <ClipboardPen className="h-4 w-4" />
+                    직접 등록
+                  </Button>
+                </div>
               )}
             </div>
           ))}
@@ -301,7 +310,29 @@ export function AdminShipments() {
       <RegisterTrackingDialog
         open={registering}
         orders={pickable}
+        defaultCarrierId={
+          farmId !== 'all' && farmId !== 'none'
+            ? (() => {
+                const hit = scopedOrders.find((order) => order.farm_id === farmId)
+                return hit ? parcelFarm(hit).carrier_id : undefined
+              })()
+            : undefined
+        }
         onClose={() => setRegistering(false)}
+        onSaved={() => void loadOrders()}
+      />
+      <BulkRegisterTrackingDialog
+        open={bulkRegistering}
+        orders={scopedOrders}
+        defaultCarrierId={
+          farmId !== 'all' && farmId !== 'none'
+            ? (() => {
+                const hit = scopedOrders.find((order) => order.farm_id === farmId)
+                return hit ? parcelFarm(hit).carrier_id || 'kr.cjlogistics' : 'kr.cjlogistics'
+              })()
+            : 'kr.cjlogistics'
+        }
+        onClose={() => setBulkRegistering(false)}
         onSaved={() => void loadOrders()}
       />
       <AlimtalkSendDialog

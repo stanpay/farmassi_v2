@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Button } from '../../components/ui/Button'
 import { ErrorText } from '../../components/ui/Feedback'
 import { Input, Select } from '../../components/ui/Field'
-import { CARRIERS } from '../../lib/carriers'
+import { CARRIERS, DEFAULT_CARRIER_ID } from '../../lib/carriers'
 import { invokeFunction } from '../../lib/functions'
 import { OrderNoCombobox, type RecentOrder } from './OrderNoCombobox'
 
@@ -27,21 +27,29 @@ const TRACKED_MESSAGE: Record<RegisterResult['tracked'], string> = {
   not_configured: '배송 조회(Delivery Tracker) 키가 아직 없어 접수 확인과 배송시작 알림톡이 멈춰 있습니다.',
 }
 
+function resolveCarrierId(preferred?: string | null) {
+  if (preferred && CARRIERS.some((c) => c.id === preferred)) return preferred
+  return DEFAULT_CARRIER_ID
+}
+
 export function RegisterTrackingDialog({
   open,
   orders,
+  defaultCarrierId,
   onClose,
   onSaved,
 }: {
   open: boolean
   /** 등록할 수 있는 주문 (이 화면의 입금완료·송장 발급 완료·배송중) */
   orders: RecentOrder[]
+  /** 농가 기본 택배사. 주문을 고르면 그 농가 택배사로 바뀐다. */
+  defaultCarrierId?: string | null
   onClose: () => void
   onSaved: () => void
 }) {
   const [orderNo, setOrderNo] = useState('')
   const [order, setOrder] = useState<RecentOrder | null>(null)
-  const [carrierId, setCarrierId] = useState<string>(CARRIERS[0].id)
+  const [carrierId, setCarrierId] = useState<string>(() => resolveCarrierId(defaultCarrierId))
   const [number, setNumber] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
@@ -51,11 +59,11 @@ export function RegisterTrackingDialog({
     if (!open) return
     setOrderNo('')
     setOrder(null)
-    setCarrierId(CARRIERS[0].id)
+    setCarrierId(resolveCarrierId(defaultCarrierId))
     setNumber('')
     setError('')
     setResult(null)
-  }, [open])
+  }, [open, defaultCarrierId])
 
   useEffect(() => {
     if (!open) return
@@ -72,6 +80,7 @@ export function RegisterTrackingDialog({
     const hit = orders.find((o) => o.order_no === no)
     if (hit) {
       setOrder(hit)
+      setCarrierId(resolveCarrierId(hit.farms?.carrier_id ?? defaultCarrierId))
       setError('')
     } else {
       setOrder(null)
@@ -141,6 +150,7 @@ export function RegisterTrackingDialog({
             onPick={(picked) => {
               setOrderNo(picked.order_no)
               setOrder(picked)
+              setCarrierId(resolveCarrierId(picked.farms?.carrier_id ?? defaultCarrierId))
               setError('')
               setResult(null)
             }}

@@ -13,7 +13,7 @@ export interface RecentOrder {
   recipient_name: string | null
   depositor_name: string | null
   farm_id?: string
-  farms: { name: string } | null
+  farms: { name: string; carrier_id?: string | null } | null
 }
 
 /** 주문번호 고르기: 최신 주문이 드롭다운으로 뜨고, 직접 입력도 된다. */

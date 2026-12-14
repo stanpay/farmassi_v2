@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ClipboardPen, History, PenLine } from 'lucide-react'
+import { ClipboardPen, FileSpreadsheet, History, PenLine } from 'lucide-react'
 import { Header } from '../../components/layout/Header'
 import { ParcelExcelExport } from '../../components/shared/ParcelExcelExport'
 import { OrderItem } from '../../components/shared/OrderItem'
@@ -21,6 +21,7 @@ import { pauseCovering, pauseMessage, todayInSeoul, type PauseRange } from '../.
 import { AdminShippingManual } from '../admin/ShippingManual'
 import { AlimtalkSendDialog } from '../admin/AlimtalkSendDialog'
 import type { RecentOrder } from '../admin/OrderNoCombobox'
+import { BulkRegisterTrackingDialog } from '../admin/BulkRegisterTrackingDialog'
 import { RegisterTrackingDialog } from '../admin/RegisterTrackingDialog'
 
 const ORDER_SELECT =
@@ -32,7 +33,7 @@ function shipmentDemoOrders(farmId: string) {
   return loadDemoFarmOrders(farmId).filter((row) => SHIPMENT_STATUSES.has(row.status))
 }
 
-function toPickable(order: OrderRow): RecentOrder {
+function toPickable(order: OrderRow, carrierId?: string | null): RecentOrder {
   return {
     id: order.id,
     order_no: order.order_no,
@@ -41,7 +42,7 @@ function toPickable(order: OrderRow): RecentOrder {
     sender_name: order.sender_name ?? null,
     recipient_name: order.recipient_name ?? null,
     depositor_name: order.depositor_name ?? null,
-    farms: { name: unwrapFarm(order.farms).name },
+    farms: { name: unwrapFarm(order.farms).name, carrier_id: carrierId },
   }
 }
 
@@ -63,6 +64,7 @@ export function FarmDelivery() {
    */
   const [tab, setTab] = useState<'all' | 'packing' | 'now' | 'later' | 'shipping'>('now')
   const [registering, setRegistering] = useState(false)
+  const [bulkRegistering, setBulkRegistering] = useState(false)
   const [resendOrderId, setResendOrderId] = useState<string | null>(null)
 
   async function loadOrders() {
@@ -121,8 +123,11 @@ export function FarmDelivery() {
   }, [orders, today, deliveryPlan])
 
   const pickable = useMemo(
-    () => [...orders].sort((a, b) => b.created_at.localeCompare(a.created_at)).map(toPickable),
-    [orders],
+    () =>
+      [...orders]
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .map((order) => toPickable(order, farm.carrier_id)),
+    [orders, farm.carrier_id],
   )
 
   const packingOrders = useMemo(
@@ -230,10 +235,16 @@ export function FarmDelivery() {
                 </button>
               ))}
               {index === 0 && (
-                <Button size="sm" className="ml-auto" onClick={() => setRegistering(true)}>
-                  <ClipboardPen className="h-4 w-4" />
-                  직접 등록
-                </Button>
+                <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                  <Button size="sm" variant="outline" onClick={() => setBulkRegistering(true)}>
+                    <FileSpreadsheet className="h-4 w-4" />
+                    엑셀 등록
+                  </Button>
+                  <Button size="sm" onClick={() => setRegistering(true)}>
+                    <ClipboardPen className="h-4 w-4" />
+                    직접 등록
+                  </Button>
+                </div>
               )}
             </div>
           ))}
@@ -287,7 +298,15 @@ export function FarmDelivery() {
       <RegisterTrackingDialog
         open={registering}
         orders={pickable}
+        defaultCarrierId={farm.carrier_id}
         onClose={() => setRegistering(false)}
+        onSaved={() => void loadOrders()}
+      />
+      <BulkRegisterTrackingDialog
+        open={bulkRegistering}
+        orders={orders}
+        defaultCarrierId={farm.carrier_id || 'kr.cjlogistics'}
+        onClose={() => setBulkRegistering(false)}
         onSaved={() => void loadOrders()}
       />
       <AlimtalkSendDialog
