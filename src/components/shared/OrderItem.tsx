@@ -17,9 +17,33 @@ interface OrderItemProps {
   maskSensitive?: boolean
 }
 
+/** 출고일·도착 예정. 고르지 않은 주문은 계산한 가장 빠른 날. */
+export function OrderShipDates({
+  plan,
+  requestedShipDate,
+}: {
+  plan?: { shipDate: string; arrivalDate: string; chosen: boolean } | null
+  requestedShipDate?: string | null
+}) {
+  const shipDate = plan?.shipDate ?? requestedShipDate
+  if (!shipDate) return null
+  return (
+    <p className="mt-2 flex flex-wrap items-center gap-x-1.5 text-sm font-medium text-gray-900">
+      <CalendarDays className="h-3.5 w-3.5 shrink-0 text-primary" />
+      <span>출고일 {formatYmd(shipDate)}</span>
+      {plan && (
+        <>
+          <span>· 도착 예정 {formatYmd(plan.arrivalDate)}</span>
+          <span className="text-xs font-normal text-muted">
+            {plan.chosen ? '날짜 지정' : '지정 안 함 · 가장 빠른 날'}
+          </span>
+        </>
+      )}
+    </p>
+  )
+}
+
 export function OrderItem({ order, selected, onSelect, extra, maskSensitive = false }: OrderItemProps) {
-  const plan = order.deliveryPlan
-  const shipDate = plan?.shipDate ?? order.requestedShipDate
   return (
     <Card className={selected ? 'ring-2 ring-primary' : ''}>
       <div className="flex items-start gap-3">
@@ -104,20 +128,7 @@ export function OrderItem({ order, selected, onSelect, extra, maskSensitive = fa
               </a>
             )
           )}
-          {shipDate && (
-            <p className="mt-2 flex flex-wrap items-center gap-x-1.5 text-sm font-medium text-gray-900">
-              <CalendarDays className="h-3.5 w-3.5 shrink-0 text-primary" />
-              <span>출고일 {formatYmd(shipDate)}</span>
-              {plan && (
-                <>
-                  <span>· 도착 예정 {formatYmd(plan.arrivalDate)}</span>
-                  <span className="text-xs font-normal text-muted">
-                    {plan.chosen ? '날짜 지정' : '지정 안 함 · 가장 빠른 날'}
-                  </span>
-                </>
-              )}
-            </p>
-          )}
+          <OrderShipDates plan={order.deliveryPlan} requestedShipDate={order.requestedShipDate} />
           {order.memo && (
             <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-sm text-amber-900">
               <MessageSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />

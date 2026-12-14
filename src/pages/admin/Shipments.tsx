@@ -1,26 +1,26 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ClipboardPen, History, PenLine } from 'lucide-react'
+import { ClipboardPen, FileSpreadsheet, History, PenLine } from 'lucide-react'
 import { AppShell } from '../../components/layout/AppShell'
 import { Header } from '../../components/layout/Header'
+import { FarmFilterChips } from '../../components/shared/FarmFilterChips'
 import { OrderItem } from '../../components/shared/OrderItem'
 import { OrderStatusSelect } from '../../components/shared/OrderStatusSelect'
 import { ParcelExcelExport } from '../../components/shared/ParcelExcelExport'
+import { TrackingLine, isLaterShipOrder, isPaidDueToday, liveShipment } from '../../components/shared/TrackingLine'
 import { mergePauseFarms, ShippingPausePanel } from '../../components/shared/ShippingPausePanel'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
-import { adminNavItems } from '../../config/adminNav'
 import { groupOrdersByFarm, toOrderListModel, unwrapFarm, type OrderRow } from '../../lib/orders'
+import { adminNavWithFarmFilter, farmFilterChips, matchesFarmFilter, useAdminFarmFilter } from '../../lib/useAdminFarmFilter'
 import { CARRIER_NAME } from '../../lib/carriers'
-import { formatDateTime } from '../../lib/format'
-import { formatSeconds } from '../../lib/timeFormat'
 import type { ParcelFarm } from '../../lib/parcelExcel'
 import { supabase } from '../../lib/supabase'
 import { useOrderDeliveryPlan } from '../../lib/useOrderDeliveryPlan'
 import { pauseCovering, pauseMessage, todayInSeoul, type PauseRange } from '../../lib/deliveryEstimate'
-import type { Shipment } from '../../types/models'
 import { AlimtalkSendDialog } from './AlimtalkSendDialog'
 import type { RecentOrder } from './OrderNoCombobox'
+import { BulkRegisterTrackingDialog } from './BulkRegisterTrackingDialog'
 import { RegisterTrackingDialog } from './RegisterTrackingDialog'
 
 const ORDER_SELECT =
@@ -31,63 +31,8 @@ function parcelFarm(order: OrderRow): ParcelFarm {
   return unwrapFarm(order.farms) as unknown as ParcelFarm
 }
 
-/** 주문의 살아 있는 송장 (취소 제외, 최근 것). */
-function liveShipment(order: OrderRow): Shipment | null {
-  const list = (order.shipments ?? []).filter((s) => s.status !== 'cancelled')
-  return list.sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0] ?? null
-}
-
-/** 직접 등록한 송장의 추적 상태 한 줄. */
-function TrackingLine({ shipment }: { shipment: Shipment | null }) {
-  if (!shipment?.tracking_number) return null
-  const carrier = (shipment.carrier_id && CARRIER_NAME[shipment.carrier_id]) || shipment.provider
-  const via = shipment.started_via === 'webhook' ? '웹훅' : shipment.started_via === 'poll' ? '조회' : '등록 직후 조회'
-  const state = shipment.started_at
-    ? `접수 확인 ${formatDateTime(shipment.started_at)} (${via}) · 배송시작 알림톡 처리`
-    : shipment.tracker_error
-      ? `조회 오류: ${shipment.tracker_error}`
-      : shipment.status === 'registered'
-        ? '택배사 접수 대기 (접수되면 배송중 + 배송시작 알림톡)'
-        : ''
-  const webhook =
-    shipment.started_at || shipment.status !== 'registered'
-      ? ''
-      : shipment.tracker_webhook_expires_at && new Date(shipment.tracker_webhook_expires_at) > new Date()
-        ? `웹훅 대기 중 (만료 ${formatDateTime(shipment.tracker_webhook_expires_at)}, 자동 연장)` +
-          (shipment.tracker_webhook_last_at ? ` · 마지막 웹훅 수신 ${formatSeconds(shipment.tracker_webhook_last_at)}` : '')
-        : shipment.tracker_webhook_error
-          ? `웹훅 등록 실패: ${shipment.tracker_webhook_error} (조회로 대신 확인)`
-          : '웹훅 없음 (10분마다 조회)'
-  const last = shipment.tracker_status_name || shipment.tracker_description
-  return (
-    <div className="mt-2 rounded-lg bg-gray-50 px-3 py-2 text-xs">
-      <p className="font-medium">
-        {carrier} {shipment.tracking_number}
-      </p>
-      {shipment.tracker_first_event_at && (
-        <p className="text-muted">
-          배송시작 {formatSeconds(shipment.tracker_first_event_at)}
-          {shipment.tracker_first_event_name ? ` (${shipment.tracker_first_event_name})` : ''}
-        </p>
-      )}
-      {last && (
-        <p className="text-muted">
-          최근: {last}
-          {shipment.tracker_event_at ? ` (${formatDateTime(shipment.tracker_event_at)})` : ''}
-        </p>
-      )}
-      {state && <p className={shipment.tracker_error ? 'text-red-600' : 'text-muted'}>{state}</p>}
-      {webhook && <p className={shipment.tracker_webhook_error ? 'text-amber-700' : 'text-muted'}>{webhook}</p>}
-    </div>
-  )
-}
-
-/** 고른 출고일이 아직 오지 않았으면 대기. 고르지 않았으면 지금 것이다. */
-function isLater(order: OrderRow, today: string): boolean {
-  return Boolean(order.requested_ship_date && order.requested_ship_date > today)
-}
-
 function toPickable(order: OrderRow): RecentOrder {
+  const farm = parcelFarm(order)
   return {
     id: order.id,
     order_no: order.order_no,
@@ -96,20 +41,22 @@ function toPickable(order: OrderRow): RecentOrder {
     sender_name: order.sender_name ?? null,
     recipient_name: order.recipient_name ?? null,
     depositor_name: order.depositor_name ?? null,
-    farms: { name: unwrapFarm(order.farms).name },
+    farms: { name: farm.name, carrier_id: farm.carrier_id },
   }
 }
 
 export function AdminShipments() {
   const [orders, setOrders] = useState<OrderRow[]>([])
   const [pauses, setPauses] = useState<Record<string, PauseRange[]>>({})
+  const { farmId, setFarmId, catalog } = useAdminFarmFilter()
   const deliveryPlan = useOrderDeliveryPlan()
   /**
-   * all = now(지금 접수할 것) + later(손님이 출고일을 뒤로 미룬 것).
-   * 둘을 같이 보더라도 엑셀에는 now 만 넣는다 — 미룬 주문이 일찍 나가면 안 된다.
+   * all = now(송장 접수) + later(송장 접수 대기) + packing(송장 발급 완료).
+   * 엑셀에는 접수·대기(paid)만 넣고 발급 완료는 제외한다.
    */
-  const [tab, setTab] = useState<'all' | 'now' | 'later' | 'shipping'>('all')
+  const [tab, setTab] = useState<'all' | 'packing' | 'now' | 'later' | 'shipping'>('now')
   const [registering, setRegistering] = useState(false)
+  const [bulkRegistering, setBulkRegistering] = useState(false)
   // 배송중 탭의 '알림톡 재전송' 대상 주문
   const [resendOrderId, setResendOrderId] = useState<string | null>(null)
 
@@ -141,41 +88,71 @@ export function AdminShipments() {
   }, [])
 
   const today = todayInSeoul()
+  const scopedOrders = useMemo(
+    () => orders.filter((order) => matchesFarmFilter(farmId, order.farm_id)),
+    [farmId, orders],
+  )
+  const packingOrders = useMemo(
+    () => scopedOrders.filter((order) => order.status === 'packing'),
+    [scopedOrders],
+  )
+  const allOutbound = useMemo(
+    () => scopedOrders.filter((order) => order.status === 'paid' || order.status === 'packing'),
+    [scopedOrders],
+  )
   const [nowOrders, laterOrders, shippingOrders] = useMemo(() => {
     const now: OrderRow[] = []
     const later: OrderRow[] = []
     const shipping: OrderRow[] = []
-    for (const order of orders) {
+    for (const order of scopedOrders) {
       if (order.status === 'shipping') {
         shipping.push(order)
         continue
       }
-      if (isLater(order, today)) later.push(order)
-      else now.push(order)
+      const plan = deliveryPlan(order)
+      if (isLaterShipOrder(order, today, plan)) later.push(order)
+      else if (isPaidDueToday(order, today, plan)) now.push(order)
     }
     return [now, later, shipping]
-  }, [orders, today])
+  }, [scopedOrders, today, deliveryPlan])
+  const nowQueueAll = useMemo(
+    () =>
+      orders.filter((order) => {
+        if (order.status === 'shipping') return false
+        const plan = deliveryPlan(order)
+        return !isLaterShipOrder(order, today, plan) && isPaidDueToday(order, today, plan)
+      }),
+    [orders, today, deliveryPlan],
+  )
+  const farms = useMemo(
+    () => farmFilterChips(catalog, nowQueueAll.map((order) => order.farm_id)),
+    [catalog, nowQueueAll],
+  )
   // 직접 등록할 수 있는 주문 (최신순). 배송중은 번호 정정용.
   const pickable = useMemo(
-    () => [...orders].sort((a, b) => b.created_at.localeCompare(a.created_at)).map(toPickable),
-    [orders],
+    () => [...scopedOrders].sort((a, b) => b.created_at.localeCompare(a.created_at)).map(toPickable),
+    [scopedOrders],
   )
 
   const groups = useMemo(
     () => {
       if (tab === 'shipping') return []
-      if (tab === 'all') return groupOrdersByFarm([...nowOrders, ...laterOrders])
+      if (tab === 'all') return groupOrdersByFarm(allOutbound)
+      if (tab === 'packing') return groupOrdersByFarm(packingOrders)
       return groupOrdersByFarm(tab === 'now' ? nowOrders : laterOrders)
     },
-    [nowOrders, laterOrders, tab],
+    [allOutbound, nowOrders, laterOrders, packingOrders, tab],
   )
-  const pauseFarms = useMemo(
-    () => mergePauseFarms(groups.map((group) => ({ id: group.farmId, name: group.name }))),
-    [groups],
-  )
+  const pauseFarms = useMemo(() => {
+    if (farmId !== 'all' && farmId !== 'none') {
+      const name = catalog.find((farm) => farm.id === farmId)?.name
+      return mergePauseFarms([{ id: farmId, name: name ?? '농가' }])
+    }
+    return mergePauseFarms(groups.map((group) => ({ id: group.farmId, name: group.name })))
+  }, [catalog, farmId, groups])
 
   return (
-    <AppShell navItems={adminNavItems} roleLabel="관리자" settingsPath="/admin/none">
+    <AppShell navItems={adminNavWithFarmFilter(farmId)} roleLabel="관리자" settingsPath="/admin/none">
       <Header
         title="송장"
         subtitle="농가별 택배사 접수 엑셀"
@@ -197,10 +174,12 @@ export function AdminShipments() {
         }
       />
       <div className="px-4 py-4 md:px-6 max-w-5xl mx-auto space-y-4">
+        <FarmFilterChips farms={farms} selectedId={farmId} onSelect={setFarmId} allCount={nowQueueAll.length} />
         <div className="space-y-2">
           {([
             [
-              ['all', '전체', nowOrders.length + laterOrders.length],
+              ['all', '전체', allOutbound.length],
+              ['packing', '송장 발급 완료', packingOrders.length],
               ['now', '송장 접수', nowOrders.length],
               ['later', '송장 접수 대기', laterOrders.length],
             ],
@@ -222,22 +201,28 @@ export function AdminShipments() {
                 </button>
               ))}
               {index === 0 && (
-                <Button size="sm" className="ml-auto" onClick={() => setRegistering(true)}>
-                  <ClipboardPen className="h-4 w-4" />
-                  직접 등록
-                </Button>
+                <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                  <Button size="sm" variant="outline" onClick={() => setBulkRegistering(true)}>
+                    <FileSpreadsheet className="h-4 w-4" />
+                    엑셀 등록
+                  </Button>
+                  <Button size="sm" onClick={() => setRegistering(true)}>
+                    <ClipboardPen className="h-4 w-4" />
+                    직접 등록
+                  </Button>
+                </div>
               )}
             </div>
           ))}
         </div>
-        {tab === 'all' && laterOrders.length > 0 && (
+        {tab === 'all' && packingOrders.length > 0 && (
           <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            손님이 출고일을 뒤로 미룬 주문 {laterOrders.length}건이 함께 보입니다. 이 주문은 엑셀에 넣지 않습니다.
+            송장 발급 완료 {packingOrders.length}건이 함께 보입니다. 이 주문은 엑셀에 넣지 않습니다.
           </p>
         )}
         {tab === 'later' && (
           <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            손님이 출고일을 뒤로 미뤄 둔 주문입니다. 그날이 되면 &apos;송장 접수&apos; 로 넘어옵니다.
+            출고일이 모레부터인 주문입니다(지정·가장 빠른 날). 출고일이 내일이 되면 &apos;송장 접수&apos; 로 넘어옵니다.
           </p>
         )}
         {tab === 'shipping' && (
@@ -256,7 +241,13 @@ export function AdminShipments() {
                 </p>
               </div>
               <ParcelExcelExport
-                orders={tab === 'all' ? group.orders.filter((order) => !isLater(order, today)) : group.orders}
+                orders={
+                  tab === 'all'
+                    ? group.orders.filter((order) => order.status === 'paid')
+                    : tab === 'packing'
+                      ? group.orders.filter((order) => !isLaterShipOrder(order, today, deliveryPlan(order)))
+                      : group.orders
+                }
                 farm={parcelFarm(group.orders[0])}
                 onUpdated={() => void loadOrders()}
                 pausedReason={(() => {
@@ -306,16 +297,42 @@ export function AdminShipments() {
               />
             ))}
         {tab === 'shipping' && shippingOrders.length === 0 && (
-          <p className="text-center text-muted py-8">배송중인 주문이 없습니다</p>
+          <p className="text-center text-muted py-8">
+            {farmId === 'all' ? '배송중인 주문이 없습니다' : '이 농가의 배송중인 주문이 없습니다'}
+          </p>
         )}
         {tab !== 'shipping' && groups.length === 0 && (
-          <p className="text-center text-muted py-8">출고 대기 주문이 없습니다</p>
+          <p className="text-center text-muted py-8">
+            {farmId === 'all' ? '출고 대기 주문이 없습니다' : '이 농가의 출고 대기 주문이 없습니다'}
+          </p>
         )}
       </div>
       <RegisterTrackingDialog
         open={registering}
         orders={pickable}
+        defaultCarrierId={
+          farmId !== 'all' && farmId !== 'none'
+            ? (() => {
+                const hit = scopedOrders.find((order) => order.farm_id === farmId)
+                return hit ? parcelFarm(hit).carrier_id : undefined
+              })()
+            : undefined
+        }
         onClose={() => setRegistering(false)}
+        onSaved={() => void loadOrders()}
+      />
+      <BulkRegisterTrackingDialog
+        open={bulkRegistering}
+        orders={scopedOrders}
+        defaultCarrierId={
+          farmId !== 'all' && farmId !== 'none'
+            ? (() => {
+                const hit = scopedOrders.find((order) => order.farm_id === farmId)
+                return hit ? parcelFarm(hit).carrier_id || 'kr.cjlogistics' : 'kr.cjlogistics'
+              })()
+            : 'kr.cjlogistics'
+        }
+        onClose={() => setBulkRegistering(false)}
         onSaved={() => void loadOrders()}
       />
       <AlimtalkSendDialog

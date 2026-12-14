@@ -51,7 +51,7 @@ export function hanjinRow(order: OrderRow, farm: ParcelFarm): (string | number)[
     boxCount(order),
     contents(order),
     order.request_memo ?? '',
-    '',
+    order.order_no, // 배송현황 엑셀 돌아왔을 때 주문 매칭용
   ]
 }
 

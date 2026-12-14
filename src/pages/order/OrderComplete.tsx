@@ -7,10 +7,11 @@ import { DepositGuide } from '../../components/shared/DepositGuide'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { PageSpinner } from '../../components/ui/Feedback'
-import { formatYmd } from '../../lib/deliveryEstimate'
+import { OrderShipDates } from '../../components/shared/OrderItem'
 import { formatPrice } from '../../lib/format'
 import { kakaoPixelPurchase } from '../../lib/kakaoPixel'
 import { supabase } from '../../lib/supabase'
+import { useOrderDeliveryPlan } from '../../lib/useOrderDeliveryPlan'
 import type { Farm, Order, OrderItem } from '../../types/models'
 
 type OrderDetail = Order & { order_items: OrderItem[]; farms: Farm | null }
@@ -19,6 +20,7 @@ export function OrderComplete() {
   const { orderId = '' } = useParams()
   const [order, setOrder] = useState<OrderDetail | null>(null)
   const [loading, setLoading] = useState(true)
+  const deliveryPlan = useOrderDeliveryPlan()
   const purchaseSentFor = useRef<string | null>(null)
 
   useEffect(() => {
@@ -96,9 +98,7 @@ export function OrderComplete() {
               <span>합계</span>
               <span className="text-primary">{formatPrice(order.total_amount)}</span>
             </div>
-            {order.requested_ship_date && (
-              <p className="mt-2 text-sm text-gray-700">출고일: {formatYmd(order.requested_ship_date)}</p>
-            )}
+            <OrderShipDates plan={deliveryPlan(order)} requestedShipDate={order.requested_ship_date} />
           </Card>
 
           <Link to={`/me/orders/${order.id}`} className="block">

@@ -15,6 +15,7 @@ import {
 } from '../../lib/privacy'
 import { toOrderListModel, unwrapFarm, reorderCountsByOrderId, type OrderRow } from '../../lib/orders'
 import { statusLabels } from '../../lib/orderStatus'
+import { useOrderDeliveryPlan } from '../../lib/useOrderDeliveryPlan'
 
 export interface CustomerRow {
   id: string
@@ -110,6 +111,7 @@ export function CustomersPanel({
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SortId>('name')
   const [openId, setOpenId] = useState<string | null>(null)
+  const deliveryPlan = useOrderDeliveryPlan()
 
   const customers = useMemo(() => customersFromOrders(orders), [orders])
 
@@ -214,6 +216,7 @@ export function CustomersPanel({
                         customer={customer}
                         open={open}
                         showFarmColumn={showFarmColumn}
+                        deliveryPlan={deliveryPlan}
                         onToggle={() => setOpenId(open ? null : customer.id)}
                       />
                     )
@@ -232,11 +235,13 @@ function CustomerTableRows({
   customer,
   open,
   showFarmColumn,
+  deliveryPlan,
   onToggle,
 }: {
   customer: CustomerRow
   open: boolean
   showFarmColumn: boolean
+  deliveryPlan: ReturnType<typeof useOrderDeliveryPlan>
   onToggle: () => void
 }) {
   const colSpan = showFarmColumn ? 10 : 9
@@ -314,7 +319,10 @@ function CustomerTableRows({
                   <OrderItem
                     key={order.id}
                     maskSensitive
-                    order={toOrderListModel(order, { reorderCount: reorderCounts.get(order.id) })}
+                    order={{
+                      ...toOrderListModel(order, { reorderCount: reorderCounts.get(order.id) }),
+                      deliveryPlan: deliveryPlan(order),
+                    }}
                     extra={
                       <p className="mt-2 text-xs text-muted">
                         상태 {statusLabels[order.status] ?? order.status}

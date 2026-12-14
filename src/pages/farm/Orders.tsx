@@ -6,6 +6,7 @@ import { Header } from '../../components/layout/Header'
 import { NotificationBell } from '../../components/notifications/NotificationBell'
 import { DepositConfirmExtra } from '../../components/shared/DepositConfirmExtra'
 import { OrderItem } from '../../components/shared/OrderItem'
+import { OrderStatusSelect } from '../../components/shared/OrderStatusSelect'
 import { Button } from '../../components/ui/Button'
 import { useFarmWorkspace } from '../../lib/farmWorkspace'
 import {
@@ -14,10 +15,9 @@ import {
   updateDemoFarmOrderStatus,
 } from '../../lib/demoFarmOrders'
 import { isOrderCreateDemoMode } from '../../lib/demoOrderCreate'
-import { farmUpdatableStatuses, statusLabels } from '../../lib/orderStatus'
 import { reorderCountsByOrderId, toOrderListModel, type OrderRow } from '../../lib/orders'
-import { notifyOrderStatusAlimtalk } from '../../lib/alimtalk'
 import { supabase } from '../../lib/supabase'
+import { useOrderDeliveryPlan } from '../../lib/useOrderDeliveryPlan'
 import type { OrderStatus } from '../../types/models'
 
 type FilterStatus = 'all' | OrderStatus
@@ -42,6 +42,7 @@ export function FarmOrders() {
   )
   const [dbOrders, setDbOrders] = useState<OrderRow[]>([])
   const [demoOrders, setDemoOrders] = useState<OrderRow[]>(() => loadDemoFarmOrders(farm.id))
+  const deliveryPlan = useOrderDeliveryPlan()
 
   useEffect(() => {
     if (statusParam && filters.some((f) => f.id === statusParam)) {
@@ -53,17 +54,22 @@ export function FarmOrders() {
     setDemoOrders(loadDemoFarmOrders(farm.id))
   }, [farm.id, statusParam])
 
-  useEffect(() => {
+  async function load() {
+    setDemoOrders(loadDemoFarmOrders(farm.id))
     if (isOrderCreateDemoMode()) {
       setDbOrders([])
       return
     }
-    supabase
+    const { data } = await supabase
       .from('orders')
       .select('*, order_items(*), shipments(*)')
       .eq('farm_id', farm.id)
       .order('created_at', { ascending: false })
-      .then(({ data }) => setDbOrders((data as OrderRow[]) ?? []))
+    setDbOrders((data as OrderRow[]) ?? [])
+  }
+
+  useEffect(() => {
+    void load()
   }, [farm.id])
 
   const orders = useMemo(() => {
@@ -81,18 +87,6 @@ export function FarmOrders() {
       Object.fromEntries(filters.map(({ id }) => [id, id === 'all' ? orders.length : orders.filter((o) => o.status === id).length])),
     [orders],
   )
-
-  async function changeStatus(id: string, status: OrderStatus) {
-    if (isDemoFarmOrderId(id)) {
-      setDemoOrders(updateDemoFarmOrderStatus(farm.id, id, status))
-      return
-    }
-    const { error } = await supabase.from('orders').update({ status }).eq('id', id)
-    if (!error) {
-      setDbOrders((prev) => prev.map((order) => (order.id === id ? { ...order, status } : order)))
-      notifyOrderStatusAlimtalk(id, status)
-    }
-  }
 
   return (
     <>
@@ -134,13 +128,19 @@ export function FarmOrders() {
             filtered.map((order) => (
               <div key={order.id} className={highlight === order.id ? 'rounded-2xl ring-2 ring-primary' : ''}>
                 <OrderItem
-                  order={toOrderListModel(order, { reorderCount: reorderCounts.get(order.id) })}
+                  order={{
+                    ...toOrderListModel(order, { reorderCount: reorderCounts.get(order.id) }),
+                    deliveryPlan: deliveryPlan(order),
+                  }}
                   extra={
                     <>
                       {order.status === 'pending_deposit' && (
                         <DepositConfirmExtra
                           orderId={order.id}
+                          farmId={farm.id}
                           depositCode={order.deposit_code}
+                          dueAmount={order.deposit_due_amount}
+                          farmScoped
                           onConfirmed={() => {
                             if (isDemoFarmOrderId(order.id)) {
                               setDemoOrders(updateDemoFarmOrderStatus(farm.id, order.id, 'paid'))
@@ -153,17 +153,12 @@ export function FarmOrders() {
                         />
                       )}
                       <div className="mt-3">
-                        <select
-                          className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs"
-                          value={order.status}
-                          onChange={(e) => void changeStatus(order.id, e.target.value as OrderStatus)}
-                        >
-                          {farmUpdatableStatuses.map((status) => (
-                            <option key={status} value={status}>
-                              {statusLabels[status]}
-                            </option>
-                          ))}
-                        </select>
+                        <OrderStatusSelect
+                          orderId={order.id}
+                          status={order.status}
+                          farmId={farm.id}
+                          onChanged={() => void load()}
+                        />
                       </div>
                     </>
                   }

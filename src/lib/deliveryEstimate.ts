@@ -54,6 +54,11 @@ function toYmd(date: Date): string {
   return `${date.getFullYear()}-${m}-${d}`
 }
 
+/** YYYY-MM-DD에 일수를 더한다 (로컬 달력 기준, 문자열만 다룸). */
+export function addDaysYmd(ymd: string, days: number): string {
+  return toYmd(new Date(toDate(ymd).getTime() + DAY * days))
+}
+
 /** 그 날짜를 덮는 정지 구간. 여러 개가 겹치면 이어지는 만큼 끝까지 민다. */
 export function pauseCovering(pauses: PauseRange[], ymd: string): PauseRange | null {
   return pauses.find((p) => p.start_date <= ymd && ymd <= p.end_date) ?? null

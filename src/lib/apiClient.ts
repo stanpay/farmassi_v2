@@ -6,6 +6,8 @@
  * 그 코드를 건드리지 않기 위해 문법을 그대로 흉내낸다.
  */
 
+import { selectAdminPreviewDummy } from './adminBypassDummy'
+import { isDevAuthBypass } from './devAuthBypass'
 import { isOrderCreateDemoMode, orderCreateDemoToken } from './demoOrderCreate'
 
 const API = import.meta.env.VITE_API_URL ?? 'https://api.shop.lkim.me'
@@ -39,6 +41,18 @@ function userIdFrom(token: string): string {
     return JSON.parse(atob(body.replace(/-/g, '+').replace(/_/g, '/'))).sub ?? ''
   } catch {
     return ''
+  }
+}
+
+function hasLiveApiToken() {
+  const token = getToken()
+  if (!token) return false
+  try {
+    const body = token.split('.')[1]
+    const exp = JSON.parse(atob(body.replace(/-/g, '+').replace(/_/g, '/'))).exp
+    return typeof exp === 'number' && exp * 1000 > Date.now() + 30_000
+  } catch {
+    return false
   }
 }
 
@@ -162,6 +176,10 @@ class Builder implements PromiseLike<Result> {
         }
       }
       return { data: null, error: { message: '데모에서는 저장할 수 없습니다.' } }
+    }
+    if (isDevAuthBypass() && !hasLiveApiToken()) {
+      const dummy = await selectAdminPreviewDummy(this.body)
+      if (dummy) return dummy
     }
     try {
       const payload = await request('/query', this.body)

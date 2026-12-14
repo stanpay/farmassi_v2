@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AppShell } from '../../components/layout/AppShell'
 import { Header } from '../../components/layout/Header'
@@ -7,9 +7,15 @@ import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { PageSpinner } from '../../components/ui/Feedback'
-import { adminNavItems } from '../../config/adminNav'
 import { formatDateTime } from '../../lib/format'
 import { supabase } from '../../lib/supabase'
+import {
+  adminNavWithFarmFilter,
+  farmFilterChips,
+  matchesFarmFilter,
+  NO_FARM_FILTER,
+  useAdminFarmFilter,
+} from '../../lib/useAdminFarmFilter'
 import { AlimtalkSendDialog } from './AlimtalkSendDialog'
 import { AlimtalkTimeline, type TimelineLog, type TimelineProfile } from './AlimtalkTimeline'
 import { DeliveryWebhookEvents } from './DeliveryWebhookEvents'
@@ -61,18 +67,19 @@ const RESULT_LABEL: Record<Result, { label: string; variant: 'primary' | 'accent
   failed: { label: '실패', variant: 'accent' },
 }
 
-const NO_FARM = 'none'
-
 function maskPhone(phone: string | null) {
   if (!phone) return '번호 없음'
   return phone.length >= 10 ? `${phone.slice(0, 3)}-****-${phone.slice(-4)}` : phone
 }
 
-export function AdminAlimtalkLogs() {
+export function AdminAlimtalkLogs({ scopedFarmId }: { scopedFarmId?: string } = {}) {
+  const farmScoped = Boolean(scopedFarmId)
   const [rows, setRows] = useState<LogRow[] | null>(null)
   const [error, setError] = useState('')
   const [failedAt, setFailedAt] = useState<string | null>(null)
-  const [farmId, setFarmId] = useState<string | 'all'>('all')
+  const adminFarm = useAdminFarmFilter(!farmScoped)
+  const farmId = farmScoped ? scopedFarmId! : adminFarm.farmId
+  const setFarmId = adminFarm.setFarmId
   const [onlyFailed, setOnlyFailed] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
   // null: 닫힘, 'new': 새로 수동 발송, 그 밖: 재전송할 로그 id
@@ -83,8 +90,8 @@ export function AdminAlimtalkLogs() {
   const devTestEnabled = useDevTestEnabled()
   const [testing, setTesting] = useState(false)
 
-  async function load() {
-    const { data, error: loadError } = await supabase
+  const load = useCallback(async () => {
+    let query = supabase
       .from('alimtalk_logs')
       .select(
         '*, farms(name), orders(order_no, paid_at, deposit_confirmed_at, completed_at,' +
@@ -94,6 +101,8 @@ export function AdminAlimtalkLogs() {
       )
       .order('created_at', { ascending: false })
       .limit(300)
+    if (scopedFarmId) query = query.eq('farm_id', scopedFarmId)
+    const { data, error: loadError } = await query
     // 1분마다 다시 읽는다. 한 번 실패했다고 목록을 비우지 않는다 — 전에 읽은 목록을 두고
     // 위에 '새로고침 실패'만 알린다. 다음에 성공하면 알림을 지운다 (11/25: 서버 재시작·DB 변경 중
     // 한 번 실패하면 화면이 비고 새로고침 전까지 돌아오지 않았다).
@@ -114,56 +123,56 @@ export function AdminAlimtalkLogs() {
       const { data: people } = await supabase.from('profiles').select('id, created_at, phone_first_set_at').in('id', ids)
       setProfiles(Object.fromEntries(((people ?? []) as ({ id: string } & TimelineProfile)[]).map((p) => [p.id, p])))
     }
-  }
+  }, [scopedFarmId])
 
   useEffect(() => {
     void load()
     // 확인 중인 건이 결과로 바뀌는 걸 보려고 1분마다 다시 읽는다 (서버 확인 주기와 같음).
     const timer = window.setInterval(() => void load(), 60_000)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [load])
 
-  const farms = useMemo(() => {
-    const map = new Map<string, { id: string; name: string; count: number }>()
-    for (const row of rows ?? []) {
-      const id = row.farm_id ?? NO_FARM
-      const name = row.farms?.name ?? '농가 없음 (회원가입·시험)'
-      const item = map.get(id) ?? { id, name, count: 0 }
-      item.count += 1
-      map.set(id, item)
-    }
-    return [...map.values()]
-  }, [rows])
-
-  const visible = useMemo(
-    () =>
-      (rows ?? []).filter(
-        (row) =>
-          (farmId === 'all' || (row.farm_id ?? NO_FARM) === farmId) && (!onlyFailed || row.result === 'failed'),
-      ),
-    [rows, farmId, onlyFailed],
+  const failedRows = useMemo(
+    () => (rows ?? []).filter((row) => row.result === 'failed'),
+    [rows],
   )
-  const failedCount = (rows ?? []).filter((row) => row.result === 'failed').length
+  const farms = useMemo(
+    () => farmFilterChips(adminFarm.catalog, failedRows.map((row) => row.farm_id), '농가 없음 (회원가입·시험)'),
+    [adminFarm.catalog, failedRows],
+  )
 
-  return (
-    <AppShell navItems={adminNavItems} roleLabel="관리자" settingsPath="/admin/none">
-      <Header title="카카오톡" subtitle={view === 'logs' ? '알림톡 발송 로그' : '배송 웹훅 수신 기록'} />
+  const farmRows = useMemo(
+    () => (rows ?? []).filter((row) => farmScoped || matchesFarmFilter(farmId, row.farm_id)),
+    [rows, farmId, farmScoped],
+  )
+  const visible = useMemo(
+    () => farmRows.filter((row) => !onlyFailed || row.result === 'failed'),
+    [farmRows, onlyFailed],
+  )
+  const failedCount = farmRows.filter((row) => row.result === 'failed').length
+
+  const body = (
+    <>
+      <Header title="카카오톡" subtitle={farmScoped || view === 'logs' ? '알림톡 발송 로그' : '배송 웹훅 수신 기록'} />
       <div className="px-4 py-4 md:px-6 max-w-3xl mx-auto space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex gap-2">
             <Button type="button" onClick={() => setSending('new')}>
               수동 발송
             </Button>
-            {devTestEnabled && (
+            {!farmScoped && devTestEnabled && (
               <Button type="button" variant="outline" onClick={() => setTesting(true)}>
                 시험 도구 (dev)
               </Button>
             )}
           </div>
-          <Link to="/admin/kakao/template" className="text-sm text-primary underline">
-            템플릿 보기 →
-          </Link>
+          {!farmScoped && (
+            <Link to="/admin/kakao/template" className="text-sm text-primary underline">
+              템플릿 보기 →
+            </Link>
+          )}
         </div>
+        {!farmScoped && (
         <div className="flex gap-2" role="tablist" aria-label="기록 종류">
           {([
             ['logs', '알림톡 발송'],
@@ -183,7 +192,8 @@ export function AdminAlimtalkLogs() {
             </button>
           ))}
         </div>
-        {view === 'webhooks' ? (
+        )}
+        {!farmScoped && view === 'webhooks' ? (
           <DeliveryWebhookEvents />
         ) : (
         <>
@@ -198,7 +208,9 @@ export function AdminAlimtalkLogs() {
           관리자에게 메일로 알립니다.
         </p>
 
-        <FarmFilterChips farms={farms} selectedId={farmId} onSelect={setFarmId} allCount={rows?.length ?? 0} />
+        {!farmScoped && (
+          <FarmFilterChips farms={farms} selectedId={farmId} onSelect={setFarmId} allCount={failedRows.length} />
+        )}
 
         {error && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -284,13 +296,21 @@ export function AdminAlimtalkLogs() {
         </>
         )}
       </div>
-      <DevTestTools open={testing} onClose={() => setTesting(false)} onChanged={() => void load()} />
+      {!farmScoped && <DevTestTools open={testing} onClose={() => setTesting(false)} onChanged={() => void load()} />}
       <AlimtalkSendDialog
         open={sending !== null}
         logId={sending && sending !== 'new' ? sending : null}
+        farmId={farmScoped ? scopedFarmId : farmId === 'all' || farmId === NO_FARM_FILTER ? undefined : farmId}
         onClose={() => setSending(null)}
         onSent={() => void load()}
       />
+    </>
+  )
+
+  if (farmScoped) return body
+  return (
+    <AppShell navItems={adminNavWithFarmFilter(farmId)} roleLabel="관리자" settingsPath="/admin/none">
+      {body}
     </AppShell>
   )
 }

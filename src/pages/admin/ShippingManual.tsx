@@ -9,6 +9,7 @@ import { Card } from '../../components/ui/Card'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { PhoneField } from '../../components/ui/PhoneField'
 import { adminNavItems } from '../../config/adminNav'
+import { isOrderCreateDemoMode } from '../../lib/demoOrderCreate'
 import { digitsOnly, formatPhone } from '../../lib/phone'
 import {
   KPOST_CONTENT_CODES,
@@ -400,7 +401,7 @@ export function AdminShippingManual({
         backTo={backTo}
       />
       <div className="px-4 py-4 md:px-6 max-w-3xl mx-auto space-y-4">
-        {embedded ? (
+        {embedded && isOrderCreateDemoMode() ? (
           <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
             송장 직접 추가 데모입니다. 접수 내용은 이 화면에만 잠시 남고 서버에 저장되지 않습니다.
           </p>
