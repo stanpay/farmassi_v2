@@ -11,7 +11,7 @@ import { supabase } from '../../lib/supabase'
 import { useOrderDeliveryPlan } from '../../lib/useOrderDeliveryPlan'
 
 export function MyOrders() {
-  const { user, signOut } = useAuth()
+  const { user } = useAuth()
   const [orders, setOrders] = useState<OrderRow[]>([])
   const [loading, setLoading] = useState(true)
   const deliveryPlan = useOrderDeliveryPlan()
@@ -32,16 +32,7 @@ export function MyOrders() {
   return (
     <div className="bg-surface">
       <div className="flex min-h-dvh flex-col pb-10">
-        <Header
-          title="내 주문"
-          showBack
-          backTo="/"
-          rightElement={
-            <button type="button" className="text-sm text-muted" onClick={() => void signOut()}>
-              로그아웃
-            </button>
-          }
-        />
+        <Header title="내 주문" showBack backTo="/me" />
         <div className="flex-1 px-4 py-4 max-w-lg mx-auto w-full space-y-3">
           {loading ? (
             <PageSpinner />
