@@ -15,6 +15,8 @@ interface OrderItemProps {
   extra?: ReactNode
   /** 이름·연락처·주소를 민감 콘텐츠로 가린다 */
   maskSensitive?: boolean
+  /** 입금 확인 등: 입금자명을 카드 최상단에 크게 보여 준다 */
+  emphasizeDepositor?: boolean
 }
 
 /** 출고일·도착 예정. 고르지 않은 주문은 계산한 가장 빠른 날. */
@@ -43,7 +45,16 @@ export function OrderShipDates({
   )
 }
 
-export function OrderItem({ order, selected, onSelect, extra, maskSensitive = false }: OrderItemProps) {
+export function OrderItem({
+  order,
+  selected,
+  onSelect,
+  extra,
+  maskSensitive = false,
+  emphasizeDepositor = false,
+}: OrderItemProps) {
+  const depositorLabel = order.depositorName?.trim() || order.depositCode?.trim() || null
+
   return (
     <Card className={selected ? 'ring-2 ring-primary' : ''}>
       <div className="flex items-start gap-3">
@@ -56,6 +67,14 @@ export function OrderItem({ order, selected, onSelect, extra, maskSensitive = fa
           />
         )}
         <div className="flex-1 min-w-0">
+          {emphasizeDepositor && (
+            <div className="mb-3 border-b border-gray-100 pb-3">
+              <p className="text-xs font-medium text-muted">입금자명</p>
+              <p className="mt-0.5 text-2xl font-bold tracking-tight text-gray-900 break-words">
+                {depositorLabel || '입금자명 없음'}
+              </p>
+            </div>
+          )}
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 min-w-0">

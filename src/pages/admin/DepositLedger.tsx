@@ -161,7 +161,9 @@ export function AdminDepositLedger() {
           const reason = String(deposit.raw_payload?.match_reason ?? '')
           const manual = Boolean(deposit.raw_payload?.matched_manually)
           const candidates = orders.filter(
-            (o) => !deposit.farm_id || o.farm_id === deposit.farm_id,
+            (o) =>
+              (!deposit.farm_id || o.farm_id === deposit.farm_id) &&
+              Date.parse(o.created_at) <= Date.parse(deposit.occurred_at),
           )
           return (
             <Card key={deposit.id} className="space-y-2">

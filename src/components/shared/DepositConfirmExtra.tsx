@@ -29,6 +29,7 @@ function when(value: string) {
 export function DepositConfirmExtra({
   orderId,
   farmId,
+  orderCreatedAt,
   depositCode,
   dueAmount,
   farmScoped = false,
@@ -36,6 +37,8 @@ export function DepositConfirmExtra({
 }: {
   orderId: string
   farmId: string
+  /** 주문 시점 이후 입금만 후보로 보여 준다. */
+  orderCreatedAt: string
   depositCode: string
   dueAmount: number
   /** 농가 화면이면 그 농가 입금만. 전체 admin 은 미지정 입금도 고를 수 있다. */
@@ -57,6 +60,7 @@ export function DepositConfirmExtra({
       .from('deposit_transactions')
       .select('id, farm_id, amount, depositor_name, occurred_at, provider')
       .eq('match_status', 'unmatched')
+      .gte('occurred_at', orderCreatedAt)
       .order('occurred_at', { ascending: false })
     if (farmScoped) query = query.eq('farm_id', farmId)
     const { data } = await query
@@ -66,7 +70,7 @@ export function DepositConfirmExtra({
 
   useEffect(() => {
     void loadDeposits()
-  }, [orderId, farmId, farmScoped])
+  }, [orderId, farmId, farmScoped, orderCreatedAt])
 
   const options = useMemo(
     () =>
