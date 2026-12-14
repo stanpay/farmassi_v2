@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { AppShell } from '../../components/layout/AppShell'
 import { Header } from '../../components/layout/Header'
 import { FarmFilterChips } from '../../components/shared/FarmFilterChips'
+import { OrderItem } from '../../components/shared/OrderItem'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { PageSpinner } from '../../components/ui/Feedback'
 import { formatDateTime } from '../../lib/format'
+import { toOrderListModel, type OrderRow } from '../../lib/orders'
 import { supabase } from '../../lib/supabase'
 import {
   adminNavWithFarmFilter,
@@ -16,11 +19,12 @@ import {
   NO_FARM_FILTER,
   useAdminFarmFilter,
 } from '../../lib/useAdminFarmFilter'
+import { useDevTestEnabled } from '../../lib/useDevTestEnabled'
+import { useOrderDeliveryPlan } from '../../lib/useOrderDeliveryPlan'
 import { AlimtalkSendDialog } from './AlimtalkSendDialog'
 import { AlimtalkTimeline, type TimelineLog, type TimelineProfile } from './AlimtalkTimeline'
 import { DeliveryWebhookEvents } from './DeliveryWebhookEvents'
 import { DevTestTools } from './DevTestTools'
-import { useDevTestEnabled } from '../../lib/useDevTestEnabled'
 
 // 알림톡 발송 로그 (관리자). 서버가 1분마다 알리고에 결과를 물어 채운다.
 // 알림톡 실패 사유는 알리고 rslt_message, 대체문자 결과는 sms_list 의 sms_state 그대로다.
@@ -44,6 +48,7 @@ interface LogRow extends Omit<TimelineLog, 'orders'> {
   sms_state: string | null
   fail_reason: string | null
   message: string | null
+  response: Record<string, unknown> | null
   created_at: string
   checked_at: string | null
   alerted_at: string | null
@@ -72,6 +77,24 @@ function maskPhone(phone: string | null) {
   return phone.length >= 10 ? `${phone.slice(0, 3)}-****-${phone.slice(-4)}` : phone
 }
 
+function formatPhone(phone: string | null | undefined) {
+  if (!phone) return '-'
+  const digits = phone.replace(/\D/g, '')
+  if (digits.length === 11) return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`
+  if (digits.length === 10) return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`
+  return phone
+}
+
+/** 알리고 결과의 발신번호(대체문자·알림톡 sender). 수신(phone)과 다를 수 있다. */
+function aligoSender(response: Record<string, unknown> | null): string | null {
+  if (!response) return null
+  const check = response.result_check as Record<string, unknown> | undefined
+  const at = check?.alimtalk as Record<string, unknown> | undefined
+  const sms = check?.sms as Record<string, unknown> | undefined
+  const sender = at?.sender ?? sms?.sender
+  return typeof sender === 'string' && sender.trim() ? sender.trim() : null
+}
+
 export function AdminAlimtalkLogs({ scopedFarmId }: { scopedFarmId?: string } = {}) {
   const farmScoped = Boolean(scopedFarmId)
   const [rows, setRows] = useState<LogRow[] | null>(null)
@@ -85,10 +108,12 @@ export function AdminAlimtalkLogs({ scopedFarmId }: { scopedFarmId?: string } = 
   // null: 닫힘, 'new': 새로 수동 발송, 그 밖: 재전송할 로그 id
   const [sending, setSending] = useState<string | null>(null)
   const [profiles, setProfiles] = useState<Record<string, TimelineProfile>>({})
+  const [ordersById, setOrdersById] = useState<Record<string, OrderRow>>({})
   // 알림톡 발송 로그 / 배송 웹훅 수신 기록
   const [view, setView] = useState<'logs' | 'webhooks'>('logs')
   const devTestEnabled = useDevTestEnabled()
   const [testing, setTesting] = useState(false)
+  const deliveryPlan = useOrderDeliveryPlan()
 
   const load = useCallback(async () => {
     let query = supabase
@@ -123,6 +148,16 @@ export function AdminAlimtalkLogs({ scopedFarmId }: { scopedFarmId?: string } = 
       const { data: people } = await supabase.from('profiles').select('id, created_at, phone_first_set_at').in('id', ids)
       setProfiles(Object.fromEntries(((people ?? []) as ({ id: string } & TimelineProfile)[]).map((p) => [p.id, p])))
     }
+    const orderIds = [...new Set(list.map((r) => r.order_id).filter((id): id is string => Boolean(id)))]
+    if (orderIds.length === 0) {
+      setOrdersById({})
+      return
+    }
+    const { data: orders } = await supabase
+      .from('orders')
+      .select('*, order_items(*), shipments(*), farms(name, slug)')
+      .in('id', orderIds)
+    setOrdersById(Object.fromEntries(((orders as OrderRow[]) ?? []).map((order) => [order.id, order])))
   }, [scopedFarmId])
 
   useEffect(() => {
@@ -234,60 +269,104 @@ export function AdminAlimtalkLogs({ scopedFarmId }: { scopedFarmId?: string } = 
           visible.map((row) => {
             const result = RESULT_LABEL[row.result] ?? RESULT_LABEL.pending
             const expanded = open === row.id
+            const order = row.order_id ? ordersById[row.order_id] : undefined
+            const sender = aligoSender(row.response)
             return (
               <Card key={row.id} className="space-y-2">
-                <button
-                  type="button"
-                  className="w-full text-left space-y-1"
-                  onClick={() => setOpen(expanded ? null : row.id)}
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={result.variant}>{result.label}</Badge>
-                    <span className="font-bold">{KIND_LABEL[row.kind] ?? row.kind}</span>
-                    <span className="text-sm text-muted">{row.farms?.name ?? '농가 없음'}</span>
-                    {row.sent_by && (
-                      <Badge variant="neutral">{row.resend_of ? '재전송' : '수동 발송'}</Badge>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-x-3 text-xs text-muted">
-                    {(row.order_no ?? row.orders?.order_no) && (
-                      <span className="font-medium text-gray-900">주문 {row.order_no ?? row.orders?.order_no}</span>
-                    )}
-                    <span>{formatDateTime(row.created_at)}</span>
-                    <span>{maskPhone(row.phone)}</span>
-                    <span>{row.tpl_code}</span>
-                  </div>
-                  {row.fail_reason && <p className="text-sm text-red-600">{row.fail_reason}</p>}
-                </button>
-                {/* 실패·문자로 도착 포함 모든 건. 주문·회원이 없는 기록은 처음 보낸 번호로 다시 보낸다. */}
-                {row.phone && (
-                  <div className="flex justify-end">
+                <div className="flex items-start gap-2">
+                  <button
+                    type="button"
+                    className="min-w-0 flex-1 text-left space-y-1"
+                    onClick={() => setOpen(expanded ? null : row.id)}
+                    aria-expanded={expanded}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant={result.variant}>{result.label}</Badge>
+                      <span className="font-bold">{KIND_LABEL[row.kind] ?? row.kind}</span>
+                      <span className="text-sm text-muted">{row.farms?.name ?? '농가 없음'}</span>
+                      {row.sent_by && (
+                        <Badge variant="neutral">{row.resend_of ? '재전송' : '수동 발송'}</Badge>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-x-3 text-xs text-muted">
+                      {(row.order_no ?? row.orders?.order_no) && (
+                        <span className="font-medium text-gray-900">주문 {row.order_no ?? row.orders?.order_no}</span>
+                      )}
+                      <span>{formatDateTime(row.created_at)}</span>
+                      <span>수신 {maskPhone(row.phone)}</span>
+                      <span>{row.tpl_code}</span>
+                    </div>
+                    {row.fail_reason && <p className="text-sm text-red-600">{row.fail_reason}</p>}
+                  </button>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
                     <Button
                       type="button"
-                      variant={row.result === 'failed' ? 'primary' : 'ghost'}
-                      onClick={() => setSending(row.id)}
+                      size="sm"
+                      variant="outline"
+                      aria-expanded={expanded}
+                      onClick={() => setOpen(expanded ? null : row.id)}
                     >
-                      재전송
+                      {expanded ? '접기' : '상세'}
+                      <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? 'rotate-180' : ''}`} />
                     </Button>
+                    {/* 실패·문자로 도착 포함 모든 건. 주문·회원이 없는 기록은 처음 보낸 번호로 다시 보낸다. */}
+                    {row.phone && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={row.result === 'failed' ? 'primary' : 'ghost'}
+                        onClick={() => setSending(row.id)}
+                      >
+                        재전송
+                      </Button>
+                    )}
                   </div>
-                )}
+                </div>
                 {expanded && (
-                  <dl className="grid grid-cols-[6rem_1fr] gap-x-2 gap-y-1 border-t border-gray-100 pt-2 text-xs">
-                    <dt className="text-muted">시간 (초)</dt>
-                    <dd>
-                      <AlimtalkTimeline log={row} profile={row.user_id ? profiles[row.user_id] : null} />
-                    </dd>
-                    <dt className="text-muted">알림톡 결과</dt>
-                    <dd>{row.at_rslt ? `${row.at_rslt} · ${row.at_rslt_message ?? ''}` : '아직 없음'}</dd>
-                    <dt className="text-muted">대체문자</dt>
-                    <dd>{row.smid ? `${row.sms_state ?? '확인 중'} (smid ${row.smid})` : '없음'}</dd>
-                    <dt className="text-muted">마지막 확인</dt>
-                    <dd>{row.checked_at ? formatDateTime(row.checked_at) : '-'}</dd>
-                    <dt className="text-muted">관리자 알림</dt>
-                    <dd>{row.alerted_at ? formatDateTime(row.alerted_at) : '-'}</dd>
-                    <dt className="text-muted">보낸 내용</dt>
-                    <dd className="whitespace-pre-wrap">{row.message ?? '-'}</dd>
-                  </dl>
+                  <div className="space-y-3 border-t border-gray-100 pt-3">
+                    {order ? (
+                      <div className="space-y-1.5">
+                        <p className="text-xs font-medium text-muted">주문</p>
+                        <OrderItem
+                          order={{ ...toOrderListModel(order), deliveryPlan: deliveryPlan(order) }}
+                        />
+                      </div>
+                    ) : row.order_id ? (
+                      <p className="rounded-lg border border-dashed border-gray-200 bg-gray-50 px-3 py-2 text-xs text-muted">
+                        주문 카드를 불러오지 못했습니다. 권한이 없거나 삭제된 주문일 수 있습니다.
+                      </p>
+                    ) : (
+                      <p className="rounded-lg border border-dashed border-gray-200 bg-gray-50 px-3 py-2 text-xs text-muted">
+                        주문에 묶이지 않은 발송입니다 (회원가입·시험 등).
+                      </p>
+                    )}
+                    <dl className="grid grid-cols-[6.5rem_1fr] gap-x-2 gap-y-1 text-xs">
+                      <dt className="text-muted">수신 번호</dt>
+                      <dd>
+                        {formatPhone(row.phone)}
+                        <span className="ml-1 text-muted">(보내는분 연락처 우선)</span>
+                      </dd>
+                      <dt className="text-muted">발신 번호</dt>
+                      <dd>
+                        {sender ? formatPhone(sender) : '아직 없음'}
+                        <span className="ml-1 text-muted">(알리고·대체문자)</span>
+                      </dd>
+                      <dt className="text-muted">시간 (초)</dt>
+                      <dd>
+                        <AlimtalkTimeline log={row} profile={row.user_id ? profiles[row.user_id] : null} />
+                      </dd>
+                      <dt className="text-muted">알림톡 결과</dt>
+                      <dd>{row.at_rslt ? `${row.at_rslt} · ${row.at_rslt_message ?? ''}` : '아직 없음'}</dd>
+                      <dt className="text-muted">대체문자</dt>
+                      <dd>{row.smid ? `${row.sms_state ?? '확인 중'} (smid ${row.smid})` : '없음'}</dd>
+                      <dt className="text-muted">마지막 확인</dt>
+                      <dd>{row.checked_at ? formatDateTime(row.checked_at) : '-'}</dd>
+                      <dt className="text-muted">관리자 알림</dt>
+                      <dd>{row.alerted_at ? formatDateTime(row.alerted_at) : '-'}</dd>
+                      <dt className="text-muted">보낸 내용</dt>
+                      <dd className="whitespace-pre-wrap">{row.message ?? '-'}</dd>
+                    </dl>
+                  </div>
                 )}
               </Card>
             )
