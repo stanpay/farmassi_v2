@@ -1,4 +1,5 @@
 import { sb } from '../sb.ts'
+import { depositAfterOrder } from '../shared/depositMatching.ts'
 import { notifyFarmMembers } from '../shared/push.ts'
 import { isAdmin, isFarmMember } from '../shared/util.ts'
 import { fail, ok, type FnHandler } from './types.ts'
@@ -65,7 +66,8 @@ export const matchDeposit: FnHandler = async ({ userId, body, admin }) => {
   if (!orderId) return fail('연결할 주문을 선택하세요.')
 
   const { data: order } = await db.from('orders')
-    .select('id, order_no, farm_id, status, deposit_due_amount').eq('id', orderId).maybeSingle()
+    .select('id, order_no, farm_id, status, deposit_due_amount, created_at')
+    .eq('id', orderId).maybeSingle()
   if (!order) return fail('주문을 찾을 수 없습니다.', 404)
   if (order.status !== 'pending_deposit') return fail('입금 대기 주문이 아닙니다.')
 
@@ -74,6 +76,9 @@ export const matchDeposit: FnHandler = async ({ userId, body, admin }) => {
   }
   if (deposit.farm_id && deposit.farm_id !== order.farm_id && !adminUser) {
     return fail('다른 농가의 입금은 연결할 수 없습니다.', 403)
+  }
+  if (!depositAfterOrder(deposit.occurred_at, order.created_at)) {
+    return fail('주문 시점 이전 입금은 연결할 수 없습니다.')
   }
 
   // 이미 다른 입금이 붙어 있는 주문인지 확인한다.

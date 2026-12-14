@@ -73,21 +73,22 @@ export const scrapeDeposits: FnHandler = async ({ userId, body, admin }) => {
       .eq('provider', PROVIDER).eq('external_id', row.bkcode).maybeSingle()
     if (existing) continue
 
+    const occurredAt = toIsoAt(row.bkdate, row.bktime)
     let candidates: CandidateOrder[] = []
     if (farmId) {
       const { data: orders } = await db.from('orders')
-        .select('id, deposit_due_amount, deposit_code, recipient_name, depositor_name')
+        .select('id, deposit_due_amount, deposit_code, recipient_name, depositor_name, created_at')
         .eq('farm_id', farmId).eq('status', 'pending_deposit')
       candidates = (orders ?? []) as CandidateOrder[]
     }
 
-    const match = matchDeposit({ amount, depositorName }, candidates)
+    const match = matchDeposit({ amount, depositorName, occurredAt }, candidates)
 
     const { error: insertError } = await db.from('deposit_transactions').insert({
       farm_id: farmId,
       provider: PROVIDER,
       external_id: row.bkcode,
-      occurred_at: toIsoAt(row.bkdate, row.bktime),
+      occurred_at: occurredAt,
       amount,
       depositor_name: depositorName,
       raw_payload: { source: 'bankda', match_reason: match.reason, row },
@@ -127,7 +128,7 @@ export const scrapeDeposits: FnHandler = async ({ userId, body, admin }) => {
     const mailed = await sendDepositMail({
       amount,
       depositorName,
-      occurredAt: toIsoAt(row.bkdate, row.bktime),
+      occurredAt,
       accountNumber: String(row.accountnum ?? ''),
       bankName: String(row.bkname ?? ''),
       matched: Boolean(matchedOrderNo),
@@ -148,7 +149,7 @@ export const scrapeDeposits: FnHandler = async ({ userId, body, admin }) => {
 /** unmatched 로 남은 입금을 현재 입금대기 주문과 다시 맞춰본다. */
 async function rematchUnmatched(db: ReturnType<typeof sb>, admin: any): Promise<number> {
   const { data: pending } = await db.from('deposit_transactions')
-    .select('id, farm_id, amount, depositor_name')
+    .select('id, farm_id, amount, depositor_name, occurred_at')
     .eq('provider', PROVIDER)
     .eq('match_status', 'unmatched')
   if (!pending?.length) return 0
@@ -158,11 +159,15 @@ async function rematchUnmatched(db: ReturnType<typeof sb>, admin: any): Promise<
     if (!deposit.farm_id) continue
 
     const { data: orders } = await db.from('orders')
-      .select('id, deposit_due_amount, deposit_code, recipient_name, depositor_name')
+      .select('id, deposit_due_amount, deposit_code, recipient_name, depositor_name, created_at')
       .eq('farm_id', deposit.farm_id).eq('status', 'pending_deposit')
 
     const match = matchDeposit(
-      { amount: deposit.amount, depositorName: deposit.depositor_name },
+      {
+        amount: deposit.amount,
+        depositorName: deposit.depositor_name,
+        occurredAt: deposit.occurred_at,
+      },
       (orders ?? []) as CandidateOrder[],
     )
     if (!match.orderId) continue

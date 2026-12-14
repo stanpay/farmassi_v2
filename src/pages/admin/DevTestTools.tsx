@@ -105,8 +105,8 @@ export function DevTestTools({ open, onClose, onChanged }: { open: boolean; onCl
             시험 도구 <span className="text-sm font-normal text-muted">(dev 서버 전용)</span>
           </h2>
           <p className="mt-1 text-xs text-muted">
-            실제 처리 코드를 그대로 탑니다. 뱅크다 조회와 택배사 기록만 흉내 냅니다. 알림톡은 주문 번호가 dev 허용 목록에
-            있을 때만 실제로 나갑니다.
+            실제 처리 코드를 그대로 탑니다. 뱅크다 조회와 택배사 기록만 흉내 냅니다. 알림톡은
+            이 서버(dev)에서 보내지 않습니다.
           </p>
         </div>
 
@@ -138,7 +138,7 @@ export function DevTestTools({ open, onClose, onChanged }: { open: boolean; onCl
               <dd>
                 {info.phone ?? '없음'}{' '}
                 <span className={info.alimtalkAllowed ? 'text-primary' : 'text-amber-700'}>
-                  {info.alimtalkAllowed ? '· 알림톡 실제 발송됨' : '· 허용 목록 밖 → 알림톡은 건너뜀(기록 없음)'}
+                  {info.alimtalkAllowed ? '· 알림톡 실제 발송됨' : '· 알림톡 꺼짐(기록 없음)'}
                 </span>
               </dd>
               <dt className="text-muted">입금액</dt>
