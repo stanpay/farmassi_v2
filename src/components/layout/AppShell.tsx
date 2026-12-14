@@ -27,7 +27,7 @@ export function AppShell({
     <NavContext.Provider value={{ mobileSettingsItem }}>
       <div className="flex min-h-dvh bg-surface">
         <Sidebar items={navItems} roleLabel={roleLabel} />
-        <div className="flex flex-1 flex-col min-w-0">
+        <div className="flex min-w-0 flex-1 flex-col">
           <main className="flex-1 pb-20 md:pb-6">{children}</main>
           <BottomNav items={bottomNavItems} />
         </div>

@@ -10,7 +10,7 @@ interface SidebarProps {
 
 export function Sidebar({ items, roleLabel }: SidebarProps) {
   return (
-    <aside className="hidden md:flex md:flex-col md:w-60 md:shrink-0 md:border-r md:border-gray-100 md:bg-white md:min-h-screen">
+    <aside className="hidden md:sticky md:top-0 md:flex md:h-dvh md:w-60 md:shrink-0 md:flex-col md:overflow-y-auto md:border-r md:border-gray-100 md:bg-white">
       <div className="p-6 border-b border-gray-100">
         <div className="flex items-center gap-2">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary">
