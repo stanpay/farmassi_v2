@@ -1,4 +1,5 @@
 import { CARRIER_NAME } from '../../lib/carriers'
+import { addDaysYmd } from '../../lib/deliveryEstimate'
 import { formatDateTime } from '../../lib/format'
 import { formatSeconds } from '../../lib/timeFormat'
 import type { Shipment } from '../../types/models'
@@ -12,18 +13,24 @@ export function liveShipment(order: OrderRow): Shipment | null {
 
 type ShipPlan = { shipDate: string } | null | false | undefined
 
-/**
- * 송장 접수 대기: 출고일이 아직인 주문.
- * 손님이 고른 날이든, 지정 안 함의 계산된 가장 빠른 날이든 오늘보다 뒤면 대기.
- */
-export function isLaterShipOrder(order: OrderRow, today: string, plan?: ShipPlan): boolean {
-  if (order.requested_ship_date && order.requested_ship_date > today) return true
-  return Boolean(plan && plan.shipDate > today)
+/** 송장 접수 기준일: 출고일(발송일)이 내일까지면 접수, 모레부터면 대기. */
+function shipDueBy(today: string): string {
+  return addDaysYmd(today, 1)
 }
 
 /**
- * 송장 접수 탭: 입금완료이고, 오늘(또는 이미 지난 출고일) 나가는 주문.
- * 고르지 않았으면 계산한 가장 빠른 출고일이 오늘 이전·오늘인 것만.
+ * 송장 접수 대기: 출고일(발송일)이 모레부터인 주문.
+ * 손님이 고른 날이든, 지정 안 함의 계산된 가장 빠른 날이든 모레 이후면 대기.
+ */
+export function isLaterShipOrder(order: OrderRow, today: string, plan?: ShipPlan): boolean {
+  const dueBy = shipDueBy(today)
+  if (order.requested_ship_date && order.requested_ship_date > dueBy) return true
+  return Boolean(plan && plan.shipDate > dueBy)
+}
+
+/**
+ * 송장 접수 탭: 입금완료이고, 출고일(발송일)이 내일까지인 주문.
+ * 고르지 않았으면 계산한 가장 빠른 출고일이 내일 이전·내일인 것만.
  */
 export function isPaidDueToday(
   order: OrderRow,
@@ -33,7 +40,7 @@ export function isPaidDueToday(
   if (order.status !== 'paid') return false
   if (isLaterShipOrder(order, today, plan)) return false
   if (!plan) return true
-  return plan.shipDate <= today
+  return plan.shipDate <= shipDueBy(today)
 }
 
 /** 직접 등록한 송장의 추적 상태 한 줄. */

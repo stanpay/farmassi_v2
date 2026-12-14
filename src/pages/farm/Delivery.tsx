@@ -58,8 +58,8 @@ export function FarmDelivery() {
   const [demoOrders, setDemoOrders] = useState<OrderRow[]>(() => shipmentDemoOrders(farm.id))
   const [pauses, setPauses] = useState<PauseRange[]>([])
   /**
-   * all = now(지금 접수할 것) + later(손님이 출고일을 뒤로 미룬 것).
-   * 둘을 같이 보더라도 엑셀에는 now 만 넣는다 — 미룬 주문이 일찍 나가면 안 된다.
+   * all = now(송장 접수) + later(송장 접수 대기) + packing(송장 발급 완료).
+   * 엑셀에는 접수·대기(paid)만 넣고 발급 완료는 제외한다.
    */
   const [tab, setTab] = useState<'all' | 'packing' | 'now' | 'later' | 'shipping'>('now')
   const [registering, setRegistering] = useState(false)
@@ -141,7 +141,9 @@ export function FarmDelivery() {
     : []
   const excelOrders =
     tab === 'shipping' ? []
-    : tab === 'all' || tab === 'packing'
+    : tab === 'all'
+      ? visible.filter((order) => order.status === 'paid')
+    : tab === 'packing'
       ? visible.filter((order) => !isLaterShipOrder(order, today, deliveryPlan(order)))
     : visible
   const pausedReason = (() => {
@@ -236,14 +238,14 @@ export function FarmDelivery() {
             </div>
           ))}
         </div>
-        {tab === 'all' && laterOrders.length > 0 && (
+        {tab === 'all' && packingOrders.length > 0 && (
           <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            출고일이 아직인 주문 {laterOrders.length}건이 함께 보입니다. 이 주문은 엑셀에 넣지 않습니다.
+            송장 발급 완료 {packingOrders.length}건이 함께 보입니다. 이 주문은 엑셀에 넣지 않습니다.
           </p>
         )}
         {tab === 'later' && (
           <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            출고일이 아직인 주문입니다(지정·가장 빠른 날). 그날이 되면 &apos;송장 접수&apos; 로 넘어옵니다.
+            출고일이 모레부터인 주문입니다(지정·가장 빠른 날). 출고일이 내일이 되면 &apos;송장 접수&apos; 로 넘어옵니다.
           </p>
         )}
         {tab === 'shipping' && (
