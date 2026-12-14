@@ -1,5 +1,6 @@
 from ..sb import sb
 from ..shared.alimtalk import notify_order_done
+from ..shared.deposit_matching import deposit_after_order
 from ..shared.push import notify_farm_members
 from ..shared.util import is_admin, is_farm_member, now_iso
 from .types import FnCtx, FnResult, fail, ok
@@ -68,7 +69,7 @@ async def match_deposit(ctx: FnCtx) -> FnResult:
         return fail("연결할 주문을 선택하세요.")
 
     order = (await db.from_("orders")
-             .select("id, order_no, farm_id, status, deposit_due_amount")
+             .select("id, order_no, farm_id, status, deposit_due_amount, created_at")
              .eq("id", order_id).maybe_single()).data
     if not order:
         return fail("주문을 찾을 수 없습니다.", 404)
@@ -79,6 +80,8 @@ async def match_deposit(ctx: FnCtx) -> FnResult:
         return fail("이 주문의 입금을 처리할 권한이 없습니다.", 403)
     if deposit.get("farm_id") and deposit["farm_id"] != order["farm_id"] and not admin_user:
         return fail("다른 농가의 입금은 연결할 수 없습니다.", 403)
+    if not deposit_after_order(deposit.get("occurred_at"), order.get("created_at")):
+        return fail("주문 시점 이전 입금은 연결할 수 없습니다.")
 
     # 이미 다른 입금이 붙어 있는 주문인지 확인한다.
     already = (await db.from_("deposit_transactions").select("id")

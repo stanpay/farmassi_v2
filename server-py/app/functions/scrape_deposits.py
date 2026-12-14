@@ -95,19 +95,21 @@ async def process_bankda_row(admin, db: Sb, row: dict, farm_by_account: dict) ->
     if existing:
         return {"skip": True}
 
+    occurred_at = to_iso_at(row["bkdate"], row["bktime"])
     candidates = []
     if farm_id:
         candidates = (await db.from_("orders")
-                      .select("id, deposit_due_amount, deposit_code, recipient_name, depositor_name")
+                      .select("id, deposit_due_amount, deposit_code, recipient_name,"
+                              " depositor_name, created_at")
                       .eq("farm_id", farm_id).eq("status", "pending_deposit")).data or []
 
-    match = match_deposit(amount, depositor_name, candidates)
+    match = match_deposit(amount, depositor_name, candidates, occurred_at=occurred_at)
 
     insert = await db.from_("deposit_transactions").insert({
         "farm_id": farm_id,
         "provider": PROVIDER,
         "external_id": row["bkcode"],
-        "occurred_at": to_iso_at(row["bkdate"], row["bktime"]),
+        "occurred_at": occurred_at,
         "amount": amount,
         "depositor_name": depositor_name,
         "raw_payload": {"source": "bankda", "match_reason": match.reason, "row": row},
@@ -140,7 +142,7 @@ async def process_bankda_row(admin, db: Sb, row: dict, farm_by_account: dict) ->
     # 이미 넣은 거래는 위에서 걸러졌으므로 중복 발송되지 않는다.
     mailed = await send_deposit_mail(
         amount=amount, depositor_name=depositor_name,
-        occurred_at=to_iso_at(row["bkdate"], row["bktime"]),
+        occurred_at=occurred_at,
         account_number=str(row.get("accountnum") or ""),
         bank_name=str(row.get("bkname") or ""),
         matched=bool(matched_order_no), order_no=matched_order_no,
@@ -156,7 +158,7 @@ async def process_bankda_row(admin, db: Sb, row: dict, farm_by_account: dict) ->
 async def _rematch_unmatched(db: Sb, admin) -> int:
     """unmatched 로 남은 입금을 현재 입금대기 주문과 다시 맞춰본다."""
     pending = (await db.from_("deposit_transactions")
-               .select("id, farm_id, amount, depositor_name")
+               .select("id, farm_id, amount, depositor_name, occurred_at")
                .eq("provider", PROVIDER).eq("match_status", "unmatched")).data or []
     if not pending:
         return 0
@@ -167,10 +169,14 @@ async def _rematch_unmatched(db: Sb, admin) -> int:
             continue
 
         orders = (await db.from_("orders")
-                  .select("id, deposit_due_amount, deposit_code, recipient_name, depositor_name")
+                  .select("id, deposit_due_amount, deposit_code, recipient_name,"
+                          " depositor_name, created_at")
                   .eq("farm_id", deposit["farm_id"]).eq("status", "pending_deposit")).data or []
 
-        match = match_deposit(deposit["amount"], deposit["depositor_name"], orders)
+        match = match_deposit(
+            deposit["amount"], deposit["depositor_name"], orders,
+            occurred_at=deposit.get("occurred_at"),
+        )
         if not match.order_id:
             continue
 
