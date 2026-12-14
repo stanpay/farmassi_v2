@@ -1,0 +1,19 @@
+---
+description: 카카오 챗봇은 Supabase farmassi-chatbot 프로젝트에 의존한다
+alwaysApply: true
+---
+
+# 카카오 챗봇 ↔ Supabase
+
+카톡 챗봇은 **Azure VM만으로 동작하지 않는다.** 본체는 별도 Supabase 프로젝트에 있다.
+
+| 구분 | 위치 | 역할 |
+|------|------|------|
+| 챗봇 본체 | Supabase `farmassi-chatbot` (`ltqvhmogekvpplpwtymc`), org: `admin@stan.ai.kr` | Edge Function `kakao-skill` + Claude |
+| 조회 뒷단 | Azure VM `api.shop.lkim.me` (`server-py` `POST /chatbot/query`) | 읽기 전용 SQL 게이트 → farmassi DB |
+
+흐름: `카톡 → Supabase Edge Function → (필요 시) VM /chatbot/query`
+
+- 이 프로젝트가 **pause/삭제되면 챗봇이 멈춘다.** free-tier inactivity pause 메일을 무시하지 말 것.
+- 메인 앱 DB용 구 Supabase(`pfysjhabkqwfytzpsbom`)와 **다른 프로젝트**다. 앱 스키마 SoT는 여전히 라이브 DB(VM Postgres).
+- 레포 `.env`에 이 project ref가 없어도 “안 쓴다”로 단정하지 말 것. 카카오 웹훅이 가리키는 호스트가 여기다.

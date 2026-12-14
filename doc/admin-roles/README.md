@@ -25,7 +25,7 @@
    ```
    for f in doc/admin-roles/sql/{01..10}-*.sql; do psql -d farmassi -v ON_ERROR_STOP=1 -f "$f" || break; done
    ```
-3. **바로** 앱 배포 (main 머지 → Vercel, 운영 API 재시작).
+3. **바로** 앱 배포 (main 머지 → 프론트 **자체 정적 빌드·배포**, 운영 API 재시작).
    03 이후 ~ 배포 전 사이에는 옛 앱이 `role = 'admin'` 을 찾으므로 관리자 화면이 잠깐 막힌다 (수 분).
 4. SQL `11` (전환 종료) → `12` ~ `16` (리뷰 반영분·계좌 보호, 앱과 무관하게 바로 적용 가능)
    ```

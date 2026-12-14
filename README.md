@@ -110,10 +110,13 @@ curl -X POST -H "x-cron-secret: $CRON_SECRET" \
 
 로컬 PostgreSQL + 자체 API 서버로 동작합니다.
 
+**공개 프론트(`farmassi.kr` / `www.farmassi.kr`)는 Vercel이 아닙니다.**  
+Vite 빌드 산출물을 nginx 정적 경로에 올리는 **자체 배포**입니다. (`shop.lkim.me` 와 동일 방식.)
+
 ```
-브라우저 ── https://shop.lkim.me ──────► nginx ──► /opt/homebrew/var/www/shop (정적)
-         └─ https://api.shop.lkim.me ──► nginx ──► 127.0.0.1:4310 (Node API)
-                                                        └──► PostgreSQL 17 (farmassi)
+브라우저 ── https://www.farmassi.kr ─► nginx ──► /opt/homebrew/var/www/shop (정적, 자체 배포)
+         ├─ https://shop.lkim.me ────► nginx ──► 동일 정적 루트(환경에 따라)
+         └─ https://api.shop.lkim.me ► nginx ──► server-py (launchd) ──► PostgreSQL (farmassi)
 ```
 
 ### 데이터베이스
@@ -155,16 +158,12 @@ launchctl kickstart -k gui/$(id -u)/me.lkim.farmassi-api    # API 재시작
 nginx 설정은 `/opt/homebrew/etc/nginx/nginx.conf` 에 있고, 원본 백업과 추가한 블록은
 `deploy/` 에 있습니다. 인증서는 certbot(`~/letsencrypt/config/live/shop.lkim.me`)으로 발급했습니다.
 
-`farmassi.kr` 프론트(Vercel)는 카톡·문자 링크 미리보기용 Routing Middleware(`middleware.ts`)가
-봇 요청만 가로채 농가 OG HTML을 내려준다. Vercel 프로젝트에 아래를 넣으면 되고, 없어도
-기본값(`API_URL=https://api.shop.lkim.me`, `SITE_URL=요청 Origin`)으로 동작한다.
+프론트 env는 **빌드 시점**에 박습니다 (`.env.production` / `VITE_*`).  
+`VITE_*` 를 바꿨으면 `npm run build` 후 정적 경로에 다시 올려야 반영됩니다.  
+Vercel 대시보드 env·Vercel 재배포로 `farmassi.kr` 를 돌리지 않습니다.
 
-| 변수 | 예 |
-|---|---|
-| `API_URL` | `https://api.shop.lkim.me` |
-| `SITE_URL` | `https://www.farmassi.kr` |
-
-배포 후 카톡은 예전 스크랩을 캐시하므로 [공유 디버거](https://developers.kakao.com/tool/debugger/sharing)에서 농가 URL을 재수집한다.
+카톡·문자 링크 미리보기용으로 저장소에 `middleware.ts` 가 있으나, **현재 공개 사이트는 자체 nginx 정적 배포**라 Vercel Routing Middleware 경로를 쓰지 않습니다.  
+배포 후 카톡은 예전 스크랩을 캐시하므로 [공유 디버거](https://developers.kakao.com/tool/debugger/sharing)에서 농가 URL을 재수집합니다.
 
 ### 실시간 알림
 
