@@ -1,0 +1,7 @@
+# 프론트 배포 = 자체 배포 (Vercel 아님)
+
+- 공개 사이트 `farmassi.kr` / `www.farmassi.kr` 는 **Vercel이 아니다.**
+- Vite `npm run build` 산출물을 nginx 정적 경로(예: `/opt/homebrew/var/www/shop`)에 올리는 **자체 배포**다.
+- `VITE_*` · `.env.production` 은 **빌드 시점**에 박힌다. 바꾸면 다시 build + 정적 배포해야 한다.
+- 문서·핸드오프·에이전트 안내에서 "Vercel에 env 넣고 재배포"라고 쓰지 말 것. API는 `api.shop.lkim.me`(launchd `server-py`)다.
+- SoT 요약: 루트 `README.md`「자체 스택」, `doc/README.md`「구성」.
