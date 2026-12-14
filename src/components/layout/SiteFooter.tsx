@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { BRAND } from '../../config/brand'
 
 /**
@@ -40,6 +41,22 @@ export function SiteFooter({ className = '' }: { className?: string }) {
       aria-hidden={!atBottom}
     >
       <div className="mx-auto max-w-5xl px-4 py-6 md:px-6">
+        <div className="mb-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
+          <Link
+            to="/terms"
+            tabIndex={atBottom ? 0 : -1}
+            className="underline-offset-2 hover:text-gray-700 hover:underline"
+          >
+            이용약관
+          </Link>
+          <Link
+            to="/privacy"
+            tabIndex={atBottom ? 0 : -1}
+            className="underline-offset-2 hover:text-gray-700 hover:underline"
+          >
+            개인정보 처리방침
+          </Link>
+        </div>
         <dl className="space-y-1.5 text-xs leading-5 text-muted">
           <div className="flex flex-wrap gap-x-2">
             <dt className="sr-only">회사명</dt>

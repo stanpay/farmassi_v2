@@ -18,6 +18,8 @@ import { AccountCopyPage, LegacyAccountCopyRedirect } from './pages/AccountCopyP
 import { Login } from './pages/auth/Login'
 import { AuthCallback } from './pages/auth/AuthCallback'
 import { AdminLogin } from './pages/auth/AdminLogin'
+import { Terms } from './pages/legal/Terms'
+import { Privacy } from './pages/legal/Privacy'
 import { DemoFarmStorePage, FarmStore } from './pages/order/FarmStore'
 import { FarmLanding } from './pages/order/FarmLanding'
 import { Checkout } from './pages/order/Checkout'
@@ -70,6 +72,8 @@ export default function App() {
         <DemoQuotaExceededDialog />
         <Routes>
         <Route path="/" element={<Landing />} />
+        <Route path="/terms" element={<Terms />} />
+        <Route path="/privacy" element={<Privacy />} />
         <Route path={DEMO_STORE_PATH} element={<DemoFarmStorePage />} />
         <Route path={DEMO_ORDER_CREATE_PATH} element={<DemoFarmGate />}>
           <Route index element={<Navigate to="orders/new" replace />} />
