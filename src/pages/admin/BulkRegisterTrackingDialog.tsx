@@ -6,13 +6,15 @@ import { ErrorText } from '../../components/ui/Feedback'
 import { Select } from '../../components/ui/Field'
 import { CARRIERS, DEFAULT_CARRIER_ID } from '../../lib/carriers'
 import {
+  compareDeliveryMatch,
   matchDeliveryStatusRows,
   parseDeliveryStatusExcel,
-  type MatchConfidence,
+  type MatchCandidate,
   type MatchedDeliveryRow,
 } from '../../lib/deliveryStatusExcel'
 import { invokeFunction } from '../../lib/functions'
 import type { OrderRow } from '../../lib/orders'
+import { unwrapFarm } from '../../lib/orders'
 
 type RegisterResult = {
   orderNo: string
@@ -20,18 +22,28 @@ type RegisterResult = {
   tracked: string
 }
 
-const CONFIDENCE_LABEL: Record<MatchConfidence, string> = {
-  exact: '정확',
-  high: '높음',
-  low: '낮음',
-  ambiguous: '후보 여러개',
-  none: '미매칭',
+function scoreClass(score: number) {
+  if (score >= 100) return 'text-emerald-700'
+  if (score >= 70) return 'text-amber-700'
+  if (score > 0) return 'text-orange-700'
+  return 'text-red-600'
 }
 
-function confidenceClass(c: MatchConfidence) {
-  if (c === 'exact' || c === 'high') return 'text-emerald-700'
-  if (c === 'low') return 'text-amber-700'
-  return 'text-red-600'
+function candidateFromOrder(row: MatchedDeliveryRow, order: OrderRow): MatchCandidate {
+  const { score, reasons, diffs } = compareDeliveryMatch(row, order)
+  const existing =
+    (order.shipments ?? [])
+      .filter((s) => s.status !== 'cancelled')
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0]?.tracking_number ?? null
+  return {
+    orderId: order.id,
+    orderNo: order.order_no,
+    label: `${order.order_no} · ${unwrapFarm(order.farms).name} · ${order.recipient_name || '이름 없음'}`,
+    score,
+    reasons,
+    diffs,
+    existingTracking: existing,
+  }
 }
 
 export function BulkRegisterTrackingDialog({
@@ -264,12 +276,19 @@ export function BulkRegisterTrackingDialog({
                     <th className="px-3 py-2 font-medium">엑셀 받는분</th>
                     <th className="px-3 py-2 font-medium">주소·품목</th>
                     <th className="px-3 py-2 font-medium">매칭 주문</th>
-                    <th className="px-3 py-2 font-medium">신뢰</th>
+                    <th className="px-3 py-2 font-medium">점수</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((row) => {
-                    const chosen = row.candidates.find((c) => c.orderId === row.matchedOrderId)
+                    const chosen = row.matchedOrderId
+                      ? row.candidates.find((c) => c.orderId === row.matchedOrderId) ??
+                        (() => {
+                          const order = orders.find((o) => o.id === row.matchedOrderId)
+                          return order ? candidateFromOrder(row, order) : null
+                        })()
+                      : null
+                    const score = chosen?.score ?? 0
                     return (
                       <tr key={row.rowIndex} className="border-t border-gray-100 align-top">
                         <td className="px-3 py-2">
@@ -301,56 +320,79 @@ export function BulkRegisterTrackingDialog({
                             disabled={pending}
                             onChange={(e) => {
                               const id = e.target.value || null
-                              const hit = row.candidates.find((c) => c.orderId === id)
+                              const order = id ? orders.find((o) => o.id === id) : null
+                              const hit = order
+                                ? row.candidates.find((c) => c.orderId === id) ?? candidateFromOrder(row, order)
+                                : null
+                              const nextCandidates =
+                                hit && !row.candidates.some((c) => c.orderId === hit.orderId)
+                                  ? [...row.candidates, hit].sort((a, b) => b.score - a.score)
+                                  : row.candidates
                               updateRow(row.rowIndex, {
                                 matchedOrderId: id,
                                 selected: Boolean(id),
+                                candidates: nextCandidates,
                                 confidence: !id
                                   ? 'none'
-                                  : hit?.reasons.some((r) => r.includes('주문번호'))
+                                  : hit && hit.score >= 100
                                     ? 'exact'
-                                    : 'high',
+                                    : hit && hit.score >= 70
+                                      ? 'high'
+                                      : hit
+                                        ? 'low'
+                                        : 'none',
                               })
                             }}
                           >
                             <option value="">주문 선택…</option>
                             {(row.candidates.length > 0
                               ? row.candidates
-                              : orders.map((order) => ({
-                                  orderId: order.id,
-                                  orderNo: order.order_no,
-                                  label: `${order.order_no} · ${order.recipient_name}`,
-                                  score: 0,
-                                  reasons: [] as string[],
-                                  existingTracking: null as string | null,
-                                }))
+                              : orders.map((order) => candidateFromOrder(row, order))
                             ).map((c) => (
                               <option key={c.orderId} value={c.orderId}>
-                                {c.label}
-                                {c.score ? ` (${c.score})` : ''}
+                                {c.label} ({c.score}점)
                                 {c.existingTracking ? ' · 송장있음' : ''}
                               </option>
                             ))}
                             {row.candidates.length > 0 &&
                               orders
                                 .filter((o) => !row.candidates.some((c) => c.orderId === o.id))
-                                .map((order) => (
-                                  <option key={order.id} value={order.id}>
-                                    {order.order_no} · {order.recipient_name}
-                                  </option>
-                                ))}
+                                .map((order) => {
+                                  const c = candidateFromOrder(row, order)
+                                  return (
+                                    <option key={order.id} value={order.id}>
+                                      {c.label} ({c.score}점)
+                                    </option>
+                                  )
+                                })}
                           </select>
                           {chosen?.existingTracking && (
                             <p className="mt-1 text-xs text-amber-700">
                               기존 {chosen.existingTracking} → 덮어씀
                             </p>
                           )}
-                          {chosen?.reasons?.length ? (
-                            <p className="mt-1 text-xs text-muted">{chosen.reasons.join(' · ')}</p>
-                          ) : null}
                         </td>
-                        <td className={`px-3 py-2 text-xs font-medium ${confidenceClass(row.confidence)}`}>
-                          {CONFIDENCE_LABEL[row.confidence]}
+                        <td className="min-w-[12rem] px-3 py-2">
+                          {row.matchedOrderId ? (
+                            <>
+                              <p className={`text-sm font-semibold ${scoreClass(score)}`}>{score}점</p>
+                              {score !== 100 && (chosen?.diffs?.length ?? 0) > 0 && (
+                                <ul className="mt-1 space-y-0.5 text-xs text-amber-800">
+                                  {chosen!.diffs.map((diff) => (
+                                    <li key={diff}>{diff}</li>
+                                  ))}
+                                </ul>
+                              )}
+                              {score !== 100 && (chosen?.diffs?.length ?? 0) === 0 && chosen?.reasons?.length ? (
+                                <p className="mt-1 text-xs text-muted">일치: {chosen.reasons.join(' · ')}</p>
+                              ) : null}
+                              {score === 100 && (
+                                <p className="mt-1 text-xs text-emerald-700">주문번호 일치</p>
+                              )}
+                            </>
+                          ) : (
+                            <p className="text-xs font-medium text-red-600">미매칭</p>
+                          )}
                         </td>
                       </tr>
                     )

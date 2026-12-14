@@ -27,6 +27,8 @@ export type MatchCandidate = {
   label: string
   score: number
   reasons: string[]
+  /** 엑셀 값과 주문이 다른 항목. 100점이 아닐 때 검수 표에 보여 준다. */
+  diffs: string[]
   existingTracking: string | null
 }
 
@@ -98,12 +100,19 @@ function orderLabel(order: OrderRow) {
   return `${order.order_no} · ${farm} · ${name}`
 }
 
-function scoreOrder(row: DeliveryStatusRow, order: OrderRow): { score: number; reasons: string[] } {
+function diffLine(field: string, excel: string, orderValue: string) {
+  return `${field}: 엑셀「${excel}」 ≠ 「${orderValue || '없음'}」`
+}
+
+/** 엑셀 한 줄과 주문을 비교해 점수·일치 사유·차이점을 만든다. */
+export function compareDeliveryMatch(row: DeliveryStatusRow, order: OrderRow) {
   let score = 0
   const reasons: string[] = []
+  const diffs: string[] = []
   const outbound = row.outboundNo.trim()
   const memo = row.memo.trim()
   const orderNo = order.order_no.trim()
+  const excelOrderKey = outbound || memo
 
   if (outbound && (outbound === orderNo || outbound.toUpperCase() === orderNo.toUpperCase())) {
     score += 100
@@ -111,50 +120,75 @@ function scoreOrder(row: DeliveryStatusRow, order: OrderRow): { score: number; r
   } else if (outbound && outbound.toUpperCase().includes(orderNo.toUpperCase())) {
     score += 80
     reasons.push('출고번호에 주문번호')
+    diffs.push(diffLine('주문번호', outbound, orderNo))
   } else if (memo && (memo === orderNo || memo.toUpperCase().includes(orderNo.toUpperCase()))) {
     score += 90
     reasons.push('메모=주문번호')
+    if (memo.toUpperCase() !== orderNo.toUpperCase()) diffs.push(diffLine('주문번호(메모)', memo, orderNo))
+  } else if (excelOrderKey) {
+    diffs.push(diffLine('주문번호', excelOrderKey, orderNo))
   }
 
-  if (row.recipientPhone && matchesPhoneMask(order.recipient_phone ?? '', row.recipientPhone)) {
-    score += 40
-    reasons.push('연락처')
+  const orderPhone = order.recipient_phone ?? ''
+  if (row.recipientPhone) {
+    if (matchesPhoneMask(orderPhone, row.recipientPhone)) {
+      score += 40
+      reasons.push('연락처')
+    } else {
+      diffs.push(diffLine('연락처', row.recipientPhone, orderPhone || '없음'))
+    }
   }
 
-  if (row.recipientName && matchesMasked(order.recipient_name ?? '', row.recipientName)) {
-    score += 30
-    reasons.push('받는분')
+  const orderName = order.recipient_name ?? ''
+  if (row.recipientName) {
+    if (matchesMasked(orderName, row.recipientName)) {
+      score += 30
+      reasons.push('받는분')
+    } else {
+      diffs.push(diffLine('받는분', row.recipientName, orderName || '없음'))
+    }
   }
 
   const zip = (row.zonecode || '').replace(/\D/g, '')
   const orderZip = (order.zonecode || '').replace(/\D/g, '')
-  if (zip && orderZip && zip === orderZip) {
-    score += 25
-    reasons.push('우편번호')
+  if (zip) {
+    if (orderZip && zip === orderZip) {
+      score += 25
+      reasons.push('우편번호')
+    } else {
+      diffs.push(diffLine('우편번호', row.zonecode.trim() || zip, order.zonecode || '없음'))
+    }
   }
 
   if (row.address) {
     const excelAddr = normalizeAddress(row.address)
     const orderAddr = normalizeAddress(order.address || '')
     const full = normalizeAddress(fullAddress(order.address, order.address_detail))
+    const orderAddrLabel = fullAddress(order.address, order.address_detail) || order.address || '없음'
     if (excelAddr && (orderAddr === excelAddr || full.startsWith(excelAddr) || excelAddr.startsWith(orderAddr))) {
       score += 25
       reasons.push('주소')
     } else if (excelAddr && orderAddr && (full.includes(excelAddr) || excelAddr.includes(orderAddr))) {
       score += 15
       reasons.push('주소유사')
+      diffs.push(diffLine('주소', row.address, orderAddrLabel))
+    } else {
+      diffs.push(diffLine('주소', row.address, orderAddrLabel))
     }
   }
 
   if (row.productName) {
     const excelProduct = row.productName.replace(/\s+/g, '')
-    const hit = productNames(order).some((name) => {
+    const names = productNames(order)
+    const hit = names.some((name) => {
       const n = name.replace(/\s+/g, '')
       return n === excelProduct || n.includes(excelProduct) || excelProduct.includes(n)
     })
     if (hit) {
       score += 15
       reasons.push('품목')
+    } else {
+      diffs.push(diffLine('품목', row.productName, names.join(', ') || '없음'))
     }
   }
 
@@ -164,7 +198,7 @@ function scoreOrder(row: DeliveryStatusRow, order: OrderRow): { score: number; r
     reasons.push('농가명')
   }
 
-  return { score, reasons }
+  return { score, reasons, diffs }
 }
 
 /**
@@ -288,7 +322,7 @@ export function matchDeliveryStatusRows(
   const allScored: Scored[] = []
   for (const row of rows) {
     for (const order of orders) {
-      const { score, reasons } = scoreOrder(row, order)
+      const { score, reasons, diffs } = compareDeliveryMatch(row, order)
       if (score < LOW_SCORE) continue
       allScored.push({
         rowIndex: row.rowIndex,
@@ -301,6 +335,7 @@ export function matchDeliveryStatusRows(
           label: orderLabel(order),
           score,
           reasons,
+          diffs,
           existingTracking: liveTracking(order),
         },
       })
