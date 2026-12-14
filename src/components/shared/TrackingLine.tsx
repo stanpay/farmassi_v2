@@ -10,9 +10,15 @@ export function liveShipment(order: OrderRow): Shipment | null {
   return list.sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0] ?? null
 }
 
-/** 고른 출고일이 아직 오지 않았으면 대기. 고르지 않았으면 지금 것이다. */
-export function isLaterShipOrder(order: OrderRow, today: string): boolean {
-  return Boolean(order.requested_ship_date && order.requested_ship_date > today)
+type ShipPlan = { shipDate: string } | null | false | undefined
+
+/**
+ * 송장 접수 대기: 출고일이 아직인 주문.
+ * 손님이 고른 날이든, 지정 안 함의 계산된 가장 빠른 날이든 오늘보다 뒤면 대기.
+ */
+export function isLaterShipOrder(order: OrderRow, today: string, plan?: ShipPlan): boolean {
+  if (order.requested_ship_date && order.requested_ship_date > today) return true
+  return Boolean(plan && plan.shipDate > today)
 }
 
 /**
@@ -22,10 +28,10 @@ export function isLaterShipOrder(order: OrderRow, today: string): boolean {
 export function isPaidDueToday(
   order: OrderRow,
   today: string,
-  plan: { shipDate: string } | null | false | undefined,
+  plan: ShipPlan,
 ): boolean {
   if (order.status !== 'paid') return false
-  if (isLaterShipOrder(order, today)) return false
+  if (isLaterShipOrder(order, today, plan)) return false
   if (!plan) return true
   return plan.shipDate <= today
 }

@@ -106,19 +106,19 @@ export function AdminShipments() {
         shipping.push(order)
         continue
       }
-      if (isLaterShipOrder(order, today)) later.push(order)
-      else if (isPaidDueToday(order, today, deliveryPlan(order))) now.push(order)
+      const plan = deliveryPlan(order)
+      if (isLaterShipOrder(order, today, plan)) later.push(order)
+      else if (isPaidDueToday(order, today, plan)) now.push(order)
     }
     return [now, later, shipping]
   }, [scopedOrders, today, deliveryPlan])
   const nowQueueAll = useMemo(
     () =>
-      orders.filter(
-        (order) =>
-          order.status !== 'shipping' &&
-          !isLaterShipOrder(order, today) &&
-          isPaidDueToday(order, today, deliveryPlan(order)),
-      ),
+      orders.filter((order) => {
+        if (order.status === 'shipping') return false
+        const plan = deliveryPlan(order)
+        return !isLaterShipOrder(order, today, plan) && isPaidDueToday(order, today, plan)
+      }),
     [orders, today, deliveryPlan],
   )
   const farms = useMemo(
@@ -208,12 +208,12 @@ export function AdminShipments() {
         </div>
         {tab === 'all' && laterOrders.length > 0 && (
           <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            손님이 출고일을 뒤로 미룬 주문 {laterOrders.length}건이 함께 보입니다. 이 주문은 엑셀에 넣지 않습니다.
+            출고일이 아직인 주문 {laterOrders.length}건이 함께 보입니다. 이 주문은 엑셀에 넣지 않습니다.
           </p>
         )}
         {tab === 'later' && (
           <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            손님이 출고일을 뒤로 미뤄 둔 주문입니다. 그날이 되면 &apos;송장 접수&apos; 로 넘어옵니다.
+            출고일이 아직인 주문입니다(지정·가장 빠른 날). 그날이 되면 &apos;송장 접수&apos; 로 넘어옵니다.
           </p>
         )}
         {tab === 'shipping' && (
@@ -234,7 +234,7 @@ export function AdminShipments() {
               <ParcelExcelExport
                 orders={
                   tab === 'all' || tab === 'packing'
-                    ? group.orders.filter((order) => !isLaterShipOrder(order, today))
+                    ? group.orders.filter((order) => !isLaterShipOrder(order, today, deliveryPlan(order)))
                     : group.orders
                 }
                 farm={parcelFarm(group.orders[0])}

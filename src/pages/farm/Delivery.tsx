@@ -113,8 +113,9 @@ export function FarmDelivery() {
         shipping.push(order)
         continue
       }
-      if (isLaterShipOrder(order, today)) later.push(order)
-      else if (isPaidDueToday(order, today, deliveryPlan(order))) now.push(order)
+      const plan = deliveryPlan(order)
+      if (isLaterShipOrder(order, today, plan)) later.push(order)
+      else if (isPaidDueToday(order, today, plan)) now.push(order)
     }
     return [now, later, shipping]
   }, [orders, today, deliveryPlan])
@@ -140,7 +141,8 @@ export function FarmDelivery() {
     : []
   const excelOrders =
     tab === 'shipping' ? []
-    : tab === 'all' || tab === 'packing' ? visible.filter((order) => !isLaterShipOrder(order, today))
+    : tab === 'all' || tab === 'packing'
+      ? visible.filter((order) => !isLaterShipOrder(order, today, deliveryPlan(order)))
     : visible
   const pausedReason = (() => {
     const hit = pauseCovering(pauses, todayInSeoul())
@@ -236,12 +238,12 @@ export function FarmDelivery() {
         </div>
         {tab === 'all' && laterOrders.length > 0 && (
           <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            손님이 출고일을 뒤로 미룬 주문 {laterOrders.length}건이 함께 보입니다. 이 주문은 엑셀에 넣지 않습니다.
+            출고일이 아직인 주문 {laterOrders.length}건이 함께 보입니다. 이 주문은 엑셀에 넣지 않습니다.
           </p>
         )}
         {tab === 'later' && (
           <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            손님이 출고일을 뒤로 미뤄 둔 주문입니다. 그날이 되면 &apos;송장 접수&apos; 로 넘어옵니다.
+            출고일이 아직인 주문입니다(지정·가장 빠른 날). 그날이 되면 &apos;송장 접수&apos; 로 넘어옵니다.
           </p>
         )}
         {tab === 'shipping' && (
