@@ -15,6 +15,29 @@ def _normalize(value: str | None) -> str:
     return re.sub(r"\s+", " ", (value or "").strip())
 
 
+def _strip(value: object) -> str:
+    return str(value or "").strip()
+
+
+def _depositor_phone(sender: dict) -> str | None:
+    """입금자 연락처. 구버전은 phone 만 보냈고 그게 입금자 전화였다."""
+    phone = _strip(sender.get("depositorPhone"))
+    if phone:
+        return phone
+    if _strip(sender.get("senderPhone")):
+        return None
+    return _strip(sender.get("phone")) or None
+
+
+def _sender_phone(sender: dict) -> str | None:
+    phone = _strip(sender.get("senderPhone"))
+    if phone:
+        return phone
+    if _strip(sender.get("depositorPhone")):
+        return _strip(sender.get("phone")) or None
+    return None
+
+
 async def _display_name(db, user_id: str) -> str | None:
     row = (await db.from_("profiles").select("display_name").eq("id", user_id).maybe_single()).data
     return ((row or {}).get("display_name") or "").strip() or None
@@ -100,8 +123,9 @@ async def create_order(ctx: FnCtx) -> FnResult:
         # 손님이 적은 입금자명. 없으면 수령인 이름으로 둔다 — 자동 대사가
         # 후보를 넓게 잡을 수 있게 하려는 것이다.
         "depositor_name": (sender.get("depositorName") or "").strip() or recipient["name"],
+        "depositor_phone": _depositor_phone(sender),
         "sender_name": (sender.get("name") or "").strip() or None,
-        "sender_phone": (sender.get("phone") or "").strip() or None,
+        "sender_phone": _sender_phone(sender),
         "sender_address": (sender.get("address") or "").strip() or None,
         "sender_zonecode": (sender.get("zonecode") or "").strip() or None,
         "sender_address_detail": (sender.get("addressDetail") or "").strip() or None,

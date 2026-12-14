@@ -227,8 +227,10 @@ export function Checkout() {
         farmId: farm.id,
         sender: {
           depositorName: senderUi.depositorName,
+          depositorPhone: senderUi.phone,
           name: senderUi.name,
-          phone: senderUi.phone,
+          senderPhone: senderUi.senderPhone,
+          phone: senderUi.senderPhone,
           zonecode: senderUi.zonecode,
           address: senderUi.address,
           addressDetail: senderUi.addressDetail,
@@ -364,7 +366,20 @@ export function Checkout() {
             </button>
             <button
               type="button"
-              onClick={() => setSameAsDepositorUi((v) => !v)}
+              onClick={() => {
+                setSameAsDepositorUi((on) => {
+                  const next = !on
+                  if (next) {
+                    setSenderUi((p) => ({
+                      ...p,
+                      name: p.depositorName,
+                      senderPhone: p.phone,
+                    }))
+                    setSenderOpenUi(true)
+                  }
+                  return next
+                })
+              }}
               className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-medium ${
                 sameAsDepositorUi ? 'border-primary bg-primary-light text-primary' : 'border-gray-200 text-muted'
               }`}

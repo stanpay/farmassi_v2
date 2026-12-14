@@ -164,6 +164,39 @@ export function OrderItem({
           {order.trackingNumber && (
             <p className="mt-1 text-xs text-muted">운송장: {order.trackingNumber}</p>
           )}
+          {(order.depositorName || order.depositorPhone) && (
+            <p className="mt-2 text-sm text-gray-800">
+              <span className="text-muted">입금자</span>
+              {order.depositorName ? ` ${order.depositorName}` : ''}
+              {order.depositorPhone && (
+                maskSensitive ? (
+                  <>
+                    {' · '}
+                    <SensitiveContent label="입금자 연락처" preview={maskPhone(order.depositorPhone)}>
+                      <a
+                        href={`tel:${order.depositorPhone.replace(/[^0-9+]/g, '')}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="hover:text-primary"
+                      >
+                        {order.depositorPhone}
+                      </a>
+                    </SensitiveContent>
+                  </>
+                ) : (
+                  <>
+                    {' · '}
+                    <a
+                      href={`tel:${order.depositorPhone.replace(/[^0-9+]/g, '')}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="hover:text-primary"
+                    >
+                      {order.depositorPhone}
+                    </a>
+                  </>
+                )
+              )}
+            </p>
+          )}
           <OrderDetails order={order} maskSensitive={maskSensitive} />
           {extra}
         </div>
@@ -212,7 +245,10 @@ function OrderDetails({ order, maskSensitive }: { order: OrderListModel; maskSen
     order.senderName || order.senderPhone || order.senderAddress || order.senderAddressDetail,
   )
   const hasMoney = order.itemsAmount !== undefined || order.depositDueAmount !== undefined
-  if (!hasSender && !hasMoney && !order.depositorName) return null
+  // 받는분·입금자는 카드 본문에 이미 있다. 여기엔 보내는 분·금액·코드만 둔다.
+  if (!hasSender && !hasMoney && !order.memo && !order.depositCode && !order.orderNo && !order.addedBy) {
+    return null
+  }
 
   return (
     <details className="group mt-2 rounded-lg border border-gray-100 bg-gray-50/60">
@@ -221,27 +257,8 @@ function OrderDetails({ order, maskSensitive }: { order: OrderListModel; maskSen
         주문자 작성 정보
       </summary>
       <dl className="space-y-1 px-2.5 pb-2.5 text-xs">
-        <Row
-          label="받는 분"
-          value={order.customerName}
-          sensitive={maskSensitive}
-          preview={maskPersonName(order.customerName)}
-        />
-        <Row
-          label="연락처"
-          value={order.customerPhone}
-          sensitive={maskSensitive}
-          preview={order.customerPhone ? maskPhone(order.customerPhone) : undefined}
-        />
-        <Row
-          label="주소"
-          value={order.address}
-          sensitive={maskSensitive}
-          preview={order.address ? maskAddress(order.address) : undefined}
-        />
         {hasSender && (
           <>
-            <div className="!mt-2 border-t border-gray-200 pt-2" />
             <Row
               label="보내는 분"
               value={order.senderName}
@@ -272,10 +289,9 @@ function OrderDetails({ order, maskSensitive }: { order: OrderListModel; maskSen
                 preview={order.senderAddressDetail ? maskAddress(order.senderAddressDetail) : undefined}
               />
             )}
+            <div className="!mt-2 border-t border-gray-200 pt-2" />
           </>
         )}
-        <div className="!mt-2 border-t border-gray-200 pt-2" />
-        <Row label="입금자명" value={order.depositorName} />
         <Row label="요청사항" value={order.memo} />
         <Row
           label="상품 금액"

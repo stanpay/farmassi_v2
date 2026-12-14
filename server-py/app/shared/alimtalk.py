@@ -360,9 +360,10 @@ async def _order_context(conn: asyncpg.Connection, order_id: str) -> dict[str, A
     return {
         "order": o,
         "product": product,
-        # 알림은 주문한 사람에게 간다. 선물로 받는 사람(recipient)은 마지막 후보다.
-        "phone": o.get("sender_phone") or o.get("customer_phone") or o.get("recipient_phone"),
-        "name": (o.get("sender_name") or o.get("customer_name") or o.get("depositor_name")
+        # 알림은 입금자(주문자)에게 간다. 보내는 분·수령인은 선물 배송용이다.
+        "phone": (o.get("depositor_phone") or o.get("customer_phone")
+                  or o.get("sender_phone") or o.get("recipient_phone")),
+        "name": (o.get("depositor_name") or o.get("customer_name") or o.get("sender_name")
                  or o.get("recipient_name")),
     }
 

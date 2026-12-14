@@ -173,6 +173,7 @@ export function appendDemoFarmOrders(farmId: string, drafts: DemoDraftInput[]): 
         draft.depositorName.trim() ||
         draft.senderName?.trim() ||
         draft.recipientName,
+      depositor_phone: draft.senderPhone?.trim() || null,
       sender_name: draft.senderName?.trim() || null,
       sender_phone: draft.senderPhone?.trim() || null,
       sender_address: null,

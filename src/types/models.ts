@@ -184,6 +184,8 @@ export interface Order {
   deposit_provider: string | null
   /** 손님이 적은 입금자명. 자동 대사의 후보로 쓴다. */
   depositor_name: string | null
+  /** 입금자 연락처. 주문완료 알림톡 수신에 우선 쓴다. */
+  depositor_phone: string | null
   /** 보내는 분. 받는 분과 다를 수 있어 따로 받는다 (선물). */
   sender_name: string | null
   sender_phone: string | null

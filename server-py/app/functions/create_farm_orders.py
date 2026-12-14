@@ -149,6 +149,9 @@ async def _insert_one(db, farm_id: str, order, index: int, by_id: dict,
         # 입금자명이 없으면 보내는 분, 그것도 없으면 받는 분 — 화면의 규칙과 같다.
         "depositor_name": (_text(sender.get("depositorName"))
                            or _text(sender.get("name")) or name),
+        # 농가 직접추가는 입금자 전화 칸이 따로 없어, 보내는분 전화를 입금자 연락으로도 둔다.
+        "depositor_phone": (_text(sender.get("depositorPhone"))
+                            or _text(sender.get("phone")) or None),
         "sender_name": _text(sender.get("name")) or None,
         "sender_phone": _text(sender.get("phone")) or None,
         "total_amount": total,

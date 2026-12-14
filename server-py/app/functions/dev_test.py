@@ -64,7 +64,7 @@ async def dev_test(ctx: FnCtx) -> FnResult:
     order_id = str(ctx.body.get("orderId") or "")
     order = await ctx.admin.fetchrow(
         """select o.id, o.order_no, o.status, o.farm_id, o.deposit_due_amount, o.depositor_name,
-                  coalesce(o.sender_phone, p.phone, o.recipient_phone) as phone,
+                  coalesce(o.depositor_phone, p.phone, o.sender_phone, o.recipient_phone) as phone,
                   f.account_number, f.bank_name
              from public.orders o
              join public.farms f on f.id = o.farm_id

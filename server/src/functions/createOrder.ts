@@ -54,8 +54,22 @@ export const createOrder: FnHandler = async ({ userId, body, admin }) => {
     address_detail: body.recipient.addressDetail ?? null,
     request_memo: body.requestMemo ?? null,
     depositor_name: String(body.sender?.depositorName ?? '').trim() || body.recipient.name,
+    depositor_phone: (() => {
+      const depositorPhone = String(body.sender?.depositorPhone ?? '').trim()
+      if (depositorPhone) return depositorPhone
+      const senderPhone = String(body.sender?.senderPhone ?? '').trim()
+      if (senderPhone) return null
+      return String(body.sender?.phone ?? '').trim() || null
+    })(),
     sender_name: String(body.sender?.name ?? '').trim() || null,
-    sender_phone: String(body.sender?.phone ?? '').trim() || null,
+    sender_phone: (() => {
+      const senderPhone = String(body.sender?.senderPhone ?? '').trim()
+      if (senderPhone) return senderPhone
+      if (String(body.sender?.depositorPhone ?? '').trim()) {
+        return String(body.sender?.phone ?? '').trim() || null
+      }
+      return null
+    })(),
     sender_address: String(body.sender?.address ?? '').trim() || null,
     total_amount: total,
     deposit_due_amount: total,

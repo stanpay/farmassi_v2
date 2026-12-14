@@ -25,6 +25,7 @@ export interface OrderListModel {
   senderAddress?: string | null
   senderAddressDetail?: string | null
   depositorName?: string | null
+  depositorPhone?: string | null
   itemsAmount?: number
   shippingFee?: number
   depositDueAmount?: number
