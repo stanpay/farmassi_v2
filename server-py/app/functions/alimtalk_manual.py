@@ -1,5 +1,7 @@
 """
-RPC `alimtalk-manual` — 관리자(슈퍼) 알림톡 수동 발송·재전송.
+RPC `alimtalk-manual` — 알림톡 수동 발송·재전송.
+
+슈퍼는 전부. 농가 멤버는 자기 농가 주문(주문완료·배송시작·배송완료)만.
 
 쓰임: 발송 실패 시 다시 보내기, 관리자가 직접 시험해 보기.
 
@@ -22,7 +24,7 @@ from ..shared.alimtalk import (
     ORDER_KINDS, TEMPLATES, check_variables, extract_variables, normalize_phone, order_payload,
     send_alimtalk, signup_payload, template_code, template_variables,
 )
-from ..shared.util import is_admin
+from ..shared.util import is_admin, is_farm_member
 from .types import FnCtx, FnResult, fail, ok
 
 
@@ -78,11 +80,54 @@ async def _payload(ctx: FnCtx, kind: str, order_id: str | None, user_id: str | N
     return await order_payload(ctx.admin, kind, order_id, allow_missing=allow_missing)
 
 
-async def alimtalk_manual(ctx: FnCtx) -> FnResult:
+async def _authorize(ctx: FnCtx) -> FnResult | None:
+    """None 이면 통과. 슈퍼는 전부, 농가 멤버는 자기 농가 주문 알림만."""
     if not ctx.user_id:
         return fail("로그인이 필요합니다.", 401)
-    if not await is_admin(ctx.admin, ctx.user_id):
+    if await is_admin(ctx.admin, ctx.user_id):
+        return None
+
+    action = str(ctx.body.get("action") or "")
+    kind = str(ctx.body.get("kind") or "")
+    order_id = str(ctx.body.get("orderId") or "") or None
+    user_id = str(ctx.body.get("userId") or "") or None
+    log_id = str(ctx.body.get("logId") or "") or None
+
+    if action == "templates":
+        member = await ctx.admin.fetchval(
+            "select 1 from public.farm_members where user_id = $1 limit 1", ctx.user_id)
+        return None if member else fail("관리자만 사용할 수 있습니다.", 403)
+
+    farm_id: str | None = None
+    if log_id:
+        log = await ctx.admin.fetchrow(
+            f"select {LOG_COLUMNS} from public.alimtalk_logs where id = $1", log_id)
+        if not log:
+            return fail("발송 로그를 찾을 수 없습니다.", 404)
+        if log["kind"] == "signup" or not log["farm_id"]:
+            return fail("관리자만 사용할 수 있습니다.", 403)
+        farm_id = str(log["farm_id"])
+        kind = log["kind"]
+    elif order_id:
+        order = await ctx.admin.fetchrow(
+            "select farm_id from public.orders where id = $1", order_id)
+        if not order:
+            return fail("주문을 찾을 수 없습니다.", 404)
+        farm_id = str(order["farm_id"])
+    else:
         return fail("관리자만 사용할 수 있습니다.", 403)
+
+    if kind == "signup" or user_id:
+        return fail("관리자만 사용할 수 있습니다.", 403)
+    if not farm_id or not await is_farm_member(ctx.admin, ctx.user_id, farm_id):
+        return fail("이 주문의 알림톡을 보낼 권한이 없습니다.", 403)
+    return None
+
+
+async def alimtalk_manual(ctx: FnCtx) -> FnResult:
+    denied = await _authorize(ctx)
+    if denied is not None:
+        return denied
 
     action = str(ctx.body.get("action") or "")
     if action == "templates":

@@ -6,10 +6,11 @@ import { DepositGuide } from '../../components/shared/DepositGuide'
 import { Card } from '../../components/ui/Card'
 import { Badge } from '../../components/ui/Badge'
 import { PageSpinner } from '../../components/ui/Feedback'
-import { formatYmd } from '../../lib/deliveryEstimate'
+import { OrderShipDates } from '../../components/shared/OrderItem'
 import { formatPrice, fullAddress } from '../../lib/format'
 import { statusLabels } from '../../lib/orderStatus'
 import { supabase } from '../../lib/supabase'
+import { useOrderDeliveryPlan } from '../../lib/useOrderDeliveryPlan'
 import type { Farm, Order, OrderItem } from '../../types/models'
 
 type OrderDetail = Order & { order_items: OrderItem[]; farms: Farm | null }
@@ -18,6 +19,7 @@ export function MyOrderDetail() {
   const { orderId = '' } = useParams()
   const [order, setOrder] = useState<OrderDetail | null>(null)
   const [loading, setLoading] = useState(true)
+  const deliveryPlan = useOrderDeliveryPlan()
 
   useEffect(() => {
     supabase
@@ -85,9 +87,7 @@ export function MyOrderDetail() {
             <p className="mt-1 text-sm text-muted">
               {fullAddress(order.address, order.address_detail, order.zonecode)}
             </p>
-            {order.requested_ship_date && (
-              <p className="mt-2 text-sm">출고일: {formatYmd(order.requested_ship_date)}</p>
-            )}
+            <OrderShipDates plan={deliveryPlan(order)} requestedShipDate={order.requested_ship_date} />
             {order.request_memo && <p className="mt-2 text-sm">요청사항: {order.request_memo}</p>}
           </Card>
         </div>
