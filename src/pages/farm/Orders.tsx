@@ -138,6 +138,7 @@ export function FarmOrders() {
                         <DepositConfirmExtra
                           orderId={order.id}
                           farmId={farm.id}
+                          orderCreatedAt={order.created_at}
                           depositCode={order.deposit_code}
                           dueAmount={order.deposit_due_amount}
                           farmScoped

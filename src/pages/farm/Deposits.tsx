@@ -70,10 +70,12 @@ export function FarmDeposits() {
           <OrderItem
             key={order.id}
             order={{ ...toOrderListModel(order), deliveryPlan: deliveryPlan(order) }}
+            emphasizeDepositor
             extra={
               <DepositConfirmExtra
                 orderId={order.id}
                 farmId={farm.id}
+                orderCreatedAt={order.created_at}
                 depositCode={order.deposit_code}
                 dueAmount={order.deposit_due_amount}
                 farmScoped

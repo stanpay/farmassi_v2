@@ -144,6 +144,9 @@ export function FarmDepositLedger() {
         {visible.map((deposit) => {
           const reason = String(deposit.raw_payload?.match_reason ?? '')
           const manual = Boolean(deposit.raw_payload?.matched_manually)
+          const candidates = orders.filter(
+            (o) => Date.parse(o.created_at) <= Date.parse(deposit.occurred_at),
+          )
           return (
             <Card key={deposit.id} className="space-y-2">
               <div className="flex items-start justify-between gap-2">
@@ -210,12 +213,12 @@ export function FarmDepositLedger() {
                   {openId === deposit.id && (
                     <div className="space-y-2 rounded-xl bg-gray-50 p-3">
                       <p className="text-xs text-muted">
-                        입금대기 주문 {orders.length}건. 금액이 달라도 연결할 수 있습니다.
+                        입금대기 주문 {candidates.length}건. 금액이 달라도 연결할 수 있습니다.
                       </p>
-                      {orders.length === 0 && (
+                      {candidates.length === 0 && (
                         <p className="text-xs text-muted">연결할 입금대기 주문이 없습니다.</p>
                       )}
-                      {orders.map((order) => {
+                      {candidates.map((order) => {
                         const same = order.deposit_due_amount === deposit.amount
                         return (
                           <div key={order.id}

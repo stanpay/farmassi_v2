@@ -75,10 +75,12 @@ export function AdminDeposits() {
               <OrderItem
                 key={order.id}
                 order={{ ...toOrderListModel(order), deliveryPlan: deliveryPlan(order) }}
+                emphasizeDepositor
                 extra={
                   <DepositConfirmExtra
                     orderId={order.id}
                     farmId={order.farm_id}
+                    orderCreatedAt={order.created_at}
                     depositCode={order.deposit_code}
                     dueAmount={order.deposit_due_amount}
                     onConfirmed={() => void load()}
