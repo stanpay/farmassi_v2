@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { ConsumerAuthLinks } from '../../components/layout/ConsumerAuthLinks'
 import { Header } from '../../components/layout/Header'
 import { SiteFooter } from '../../components/layout/SiteFooter'
 import { useLoginSheet } from '../../components/auth/LoginSheet'
@@ -35,7 +36,7 @@ export function FarmStore({ forceDemo = false }: { forceDemo?: boolean } = {}) {
   const demoMode = forceDemo || (paramSlug === DEMO_FARM.slug && isOrderCreateDemoConfigured())
   const farmSlug = demoMode ? DEMO_FARM.slug : paramSlug
   const navigate = useNavigate()
-  const { user, isAdmin } = useAuth()
+  const { user } = useAuth()
   const { openLogin } = useLoginSheet()
   const [farm, setFarm] = useState<Farm | null>(null)
   const [products, setProducts] = useState<Product[]>([])
@@ -141,33 +142,16 @@ export function FarmStore({ forceDemo = false }: { forceDemo?: boolean } = {}) {
           showBack
           backTo={demoMode ? `${DEMO_ORDER_CREATE_PATH}/delivery` : `/farm/${farmSlug}/landingpage`}
           rightElement={
-            <div className="flex items-center gap-3">
-              {demoMode ? (
-                <Link
-                  to={`${DEMO_ORDER_CREATE_PATH}/delivery`}
-                  className="text-sm font-medium text-primary"
-                >
-                  농가 관리 데모
-                </Link>
-              ) : null}
-              {isAdmin && !demoMode ? (
-                <Link to="/admin/farms" className="text-sm font-medium text-muted hover:text-gray-900">
-                  관리자 페이지
-                </Link>
-              ) : null}
-              {!demoMode ? (
-                <button
-                  type="button"
-                  className="text-sm font-medium text-primary"
-                  onClick={() => {
-                    if (user) navigate('/me/orders')
-                    else openLogin({ next: '/me/orders' })
-                  }}
-                >
-                  내 주문
-                </button>
-              ) : null}
-            </div>
+            demoMode ? (
+              <Link
+                to={`${DEMO_ORDER_CREATE_PATH}/delivery`}
+                className="text-sm font-medium text-primary"
+              >
+                농가 관리 데모
+              </Link>
+            ) : (
+              <ConsumerAuthLinks />
+            )
           }
         />
         <div className="flex-1 px-4 py-4 md:px-6 max-w-5xl mx-auto w-full space-y-4">

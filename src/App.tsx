@@ -22,6 +22,9 @@ import { DemoFarmStorePage, FarmStore } from './pages/order/FarmStore'
 import { FarmLanding } from './pages/order/FarmLanding'
 import { Checkout } from './pages/order/Checkout'
 import { OrderComplete } from './pages/order/OrderComplete'
+import { MyPage } from './pages/me/MyPage'
+import { MyProfile } from './pages/me/MyProfile'
+import { MyAddresses } from './pages/me/MyAddresses'
 import { MyOrders } from './pages/me/MyOrders'
 import { MyOrderDetail } from './pages/me/MyOrderDetail'
 import { AdminFarmLayout } from './lib/farmWorkspace'
@@ -113,6 +116,30 @@ export default function App() {
           element={
             <RequireAuth>
               <Checkout />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/me"
+          element={
+            <RequireAuth>
+              <MyPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/me/profile"
+          element={
+            <RequireAuth>
+              <MyProfile />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/me/addresses"
+          element={
+            <RequireAuth>
+              <MyAddresses />
             </RequireAuth>
           }
         />

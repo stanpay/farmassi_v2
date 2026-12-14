@@ -4,6 +4,7 @@ import { bankdaAccountStatus } from './bankdaAccountStatus.ts'
 import { bankdaOtt } from './bankdaOtt.ts'
 import { confirmDeposit } from './confirmDeposit.ts'
 import { createOrder } from './createOrder.ts'
+import { deleteAccount } from './deleteAccount.ts'
 import { epostAddress } from './epostAddress.ts'
 import { farmTodayQty } from './farmTodayQty.ts'
 import { jusoBuilding } from './jusoBuilding.ts'
@@ -22,6 +23,7 @@ export const functions: Record<string, FnHandler> = {
   'bankda-ott': bankdaOtt,
   'confirm-deposit': confirmDeposit,
   'create-order': createOrder,
+  'delete-account': deleteAccount,
   'epost-address': epostAddress,
   'farm-today-qty': farmTodayQty,
   'juso-building': jusoBuilding,
