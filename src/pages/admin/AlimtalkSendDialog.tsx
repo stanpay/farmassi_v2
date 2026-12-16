@@ -36,6 +36,19 @@ interface Prepared {
   variables: Record<string, string>
   /** 주문·회원이 없는 기록의 재전송: 처음 보낸 번호로 간다. */
   fromLog?: boolean
+  /** 배송 알림의 송장 (다중 송장). 서버가 고른 기본값은 가장 최근 송장. */
+  shipmentId?: string | null
+  shipments?: PreparedShipment[]
+}
+
+interface PreparedShipment {
+  id: string
+  carrierId: string | null
+  trackingNumber: string | null
+  /** '밤고구마 10kg ×2, 햇양파 10kg ×1' */
+  items: string
+  started: boolean
+  delivered: boolean
 }
 
 interface SendResult {
@@ -241,6 +254,26 @@ export function AlimtalkSendDialog({
     }
   }
 
+  /** 같은 주문의 다른 송장으로 바꾼다. 송장번호·상품명 변수를 그 송장 것으로 다시 채운다. */
+  async function chooseShipment(item: Prepared, shipmentId: string) {
+    setError('')
+    try {
+      const data = await invokeFunction<Prepared>('alimtalk-manual', {
+        action: 'prepare', kind, orderId: item.orderId, shipmentId,
+      })
+      const key = preparedKey(item)
+      setLoaded((list) => list.map((x) => (preparedKey(x) === key ? data : x)))
+      setValuesByKey((current) => ({ ...current, [key]: data.variables }))
+      setResults((current) => {
+        const next = { ...current }
+        delete next[key]
+        return next
+      })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
   async function toggleOrder(order: RecentOrder) {
     const key = `o:${order.id}`
     if (loaded.some((item) => item.orderId === order.id)) {
@@ -290,6 +323,7 @@ export function AlimtalkSendDialog({
           kind,
           orderId: item.orderId,
           userId: item.userId,
+          shipmentId: item.shipmentId ?? undefined,
           variables: itemValues,
           resendOf: logId ?? undefined,
         })
@@ -509,6 +543,33 @@ export function AlimtalkSendDialog({
                         <dt className="text-muted">주문</dt>
                         <dd>
                           {prepared.orderNo} {prepared.farmName && <span className="text-muted">· {prepared.farmName}</span>}
+                        </dd>
+                      </>
+                    )}
+                    {(prepared.shipments?.length ?? 0) > 0 && (
+                      <>
+                        <dt className="text-muted">송장</dt>
+                        <dd>
+                          {prepared.shipments!.length === 1 || logId ? (
+                            <span>
+                              {prepared.shipments!.find((s) => s.id === prepared.shipmentId)?.trackingNumber ?? '송장 없음'}
+                            </span>
+                          ) : (
+                            <select
+                              aria-label="보낼 송장"
+                              className="w-full rounded-lg border border-gray-200 px-2 py-1 text-sm"
+                              value={prepared.shipmentId ?? ''}
+                              onChange={(e) => void chooseShipment(prepared, e.target.value)}
+                            >
+                              {prepared.shipments!.map((s, i) => (
+                                <option key={s.id} value={s.id}>
+                                  송장 {i + 1}/{prepared.shipments!.length} · {s.trackingNumber ?? '번호 없음'}
+                                  {s.items ? ` · ${s.items}` : ''}
+                                  {s.delivered ? ' · 배달완료' : s.started ? ' · 배송중' : ''}
+                                </option>
+                              ))}
+                            </select>
+                          )}
                         </dd>
                       </>
                     )}

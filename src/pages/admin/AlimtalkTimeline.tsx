@@ -16,6 +16,7 @@ export interface TimelineDeposit {
 }
 
 export interface TimelineShipment {
+  id?: string
   status: string
   tracker_first_event_at: string | null
   /** 배송시작으로 잡은 택배사 첫 기록 이름 (집하·접수·캠프도착 등) */
@@ -50,6 +51,8 @@ export interface TimelineLog {
   at_report_at: string | null
   sms_sent_at: string | null
   result: string
+  /** 배송 알림이 어느 송장 것인지 (다중 송장). 예전 기록은 없다. */
+  shipment_id?: string | null
   orders: {
     paid_at?: string | null
     completed_at?: string | null
@@ -91,7 +94,10 @@ function steps(log: TimelineLog, profile?: TimelineProfile | null): Step[] {
     if (paid) out.push({ label: '입금완료 처리', at: paid })
   }
   if (stage >= 2 && order) {
-    const shipment = (order.shipments ?? []).find((s) => s.status !== 'cancelled' && s.started_at)
+    // 그 알림의 송장. 예전 기록(송장 표시 없음)은 접수된 송장 중 하나로 본다.
+    const shipment = log.shipment_id
+      ? (order.shipments ?? []).find((s) => s.id === log.shipment_id)
+      : (order.shipments ?? []).find((s) => s.status !== 'cancelled' && s.started_at)
     if (stage === 2 && shipment?.tracker_first_event_at) {
       out.push({
         label: '배송시작',
@@ -111,14 +117,23 @@ function steps(log: TimelineLog, profile?: TimelineProfile | null): Step[] {
     }
   }
   if (stage >= 3 && order) {
-    const shipment = (order.shipments ?? []).find((s) => s.status !== 'cancelled' && s.delivered_at)
+    const shipment = log.shipment_id
+      ? (order.shipments ?? []).find((s) => s.id === log.shipment_id)
+      : (order.shipments ?? []).find((s) => s.status !== 'cancelled' && s.delivered_at)
     if (shipment?.tracker_delivered_event_at) {
       out.push({ label: '택배사 배달완료', note: 'Delivery Tracker 기록 시각', at: shipment.tracker_delivered_event_at })
     }
     if (shipment?.delivered_webhook_at) {
       out.push({ label: '웹훅 수신', note: 'Delivery Tracker → 서버', at: shipment.delivered_webhook_at })
     }
-    if (order.completed_at) {
+    if (log.shipment_id && shipment?.delivered_at) {
+      // 송장 단위 알림: 그 송장의 배달완료 처리. 주문 배송완료는 송장이 모두 배달돼야 찍힌다.
+      out.push({
+        label: '배달완료 처리',
+        note: VIA_NOTE[shipment.delivered_via ?? ''] ?? '서버 조회로 확인',
+        at: shipment.delivered_at,
+      })
+    } else if (order.completed_at) {
       out.push({
         label: '배송완료 처리',
         note: shipment ? (VIA_NOTE[shipment.delivered_via ?? ''] ?? '서버 조회로 확인') : '화면에서 상태 변경',
