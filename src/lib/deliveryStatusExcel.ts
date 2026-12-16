@@ -2,10 +2,11 @@ import { fullAddress } from './format'
 import { digitsOnly } from './phone'
 import type { OrderRow } from './orders'
 import { unwrapFarm } from './orders'
+import { liveShipments } from './shipments'
 
-function liveTracking(order: OrderRow) {
-  const list = (order.shipments ?? []).filter((s) => s.status !== 'cancelled')
-  return list.sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0]?.tracking_number ?? null
+/** 주문에 이미 등록된(취소 아닌) 송장번호들. 한 주문에 여럿일 수 있다(다중 송장). */
+export function liveTrackingNumbers(order: OrderRow): string[] {
+  return liveShipments(order).map((s) => s.tracking_number).filter((n): n is string => Boolean(n))
 }
 
 /** CJ대한통운 배송현황 세부내역 등에서 읽은 한 줄. */
@@ -29,7 +30,8 @@ export type MatchCandidate = {
   reasons: string[]
   /** 엑셀 값과 주문이 다른 항목. 100점이 아닐 때 검수 표에 보여 준다. */
   diffs: string[]
-  existingTracking: string | null
+  /** 그 주문에 이미 등록된 송장번호들 */
+  existingTracking: string[]
 }
 
 export type MatchConfidence = 'exact' | 'high' | 'low' | 'ambiguous' | 'none'
@@ -336,7 +338,7 @@ export function matchDeliveryStatusRows(
           score,
           reasons,
           diffs,
-          existingTracking: liveTracking(order),
+          existingTracking: liveTrackingNumbers(order),
         },
       })
     }
@@ -351,19 +353,18 @@ export function matchDeliveryStatusRows(
     list.sort((a, b) => b.score - a.score || a.orderNo.localeCompare(b.orderNo))
   }
 
-  // 점수 높은 쌍부터 주문·행을 하나씩 독점 배정
+  // 점수 높은 쌍부터 행마다 하나씩 배정. 한 주문에 송장이 여럿일 수 있어서(다중 송장)
+  // 주문은 독점하지 않는다 — 같은 주문에 두 번째 운송장 행도 붙는다. 행(=송장번호)은 한 주문에만.
   const assignedRow = new Map<number, string>()
-  const usedOrders = new Set<string>()
   const ranked = [...allScored].sort((a, b) => b.score - a.score || a.rowIndex - b.rowIndex)
   for (const item of ranked) {
-    if (assignedRow.has(item.rowIndex) || usedOrders.has(item.orderId)) continue
+    if (assignedRow.has(item.rowIndex)) continue
     const list = byRow.get(item.rowIndex) ?? []
     const best = list[0]
     const second = list[1]
     if (!best || best.orderId !== item.orderId) continue
     if (second && best.score - second.score < AMBIGUOUS_GAP && best.score < 100) continue
     assignedRow.set(item.rowIndex, item.orderId)
-    usedOrders.add(item.orderId)
   }
 
   return rows.map((row) => {
@@ -384,12 +385,16 @@ export function matchDeliveryStatusRows(
       confidence = 'ambiguous'
     }
 
+    // 이미 그 주문에 등록된 번호면 다시 등록하지 않게 기본 선택에서 뺀다.
+    const already = Boolean(
+      matchedOrderId && candidates.find((c) => c.orderId === matchedOrderId)?.existingTracking.includes(row.trackingNumber),
+    )
     return {
       ...row,
       candidates,
       matchedOrderId,
       confidence,
-      selected: Boolean(matchedOrderId),
+      selected: Boolean(matchedOrderId) && !already,
     }
   })
 }
