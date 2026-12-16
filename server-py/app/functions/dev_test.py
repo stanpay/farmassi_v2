@@ -14,7 +14,8 @@ RPC `dev-test` — dev 시험 도구 (DEV_TEST_TOOLS=1 인 서버에서만, 슈�
   action=reset     {orderId}            → 이 주문을 입금대기로 되돌리고 시험 기록(알림톡·시험 입금·시험 송장) 삭제
   action=deposit   {orderId, amount?, depositorName?, bankDelaySeconds?}
   action=parcel    {orderId, carrierId?} → 시험 송장 등록 (register-tracking 그대로)
-  action=event     {orderId, event: pickup|delivered} → 택배사 기록 추가 + 웹훅을 실제 주소로 보냄
+  action=event     {orderId, event: pickup|delivered, trackingNumber?} → 택배사 기록 추가 + 웹훅을 실제 주소로 보냄
+                  (송장이 여럿이면 trackingNumber 로 고름)
 """
 from __future__ import annotations
 
@@ -140,10 +141,13 @@ async def dev_test(ctx: FnCtx) -> FnResult:
         kind = str(ctx.body.get("event") or "")
         if kind not in EVENT:
             return fail("event 는 pickup 또는 delivered 입니다.")
+        # 송장이 여럿이면 trackingNumber 로 고른다 (다중 송장 시험). 없으면 가장 최근 시험 송장.
+        wanted = re.sub(r"\D", "", str(ctx.body.get("trackingNumber") or ""))
         shipment = await ctx.admin.fetchrow(
             """select carrier_id, tracking_number from public.shipments
                 where order_id = $1 and status = 'registered' and tracking_number like $2
-                order by created_at desc limit 1""", order_id, f"{delivery_tracker.TEST_PREFIX}%")
+                  and ($3 = '' or tracking_number = $3)
+                order by created_at desc limit 1""", order_id, f"{delivery_tracker.TEST_PREFIX}%", wanted)
         if not shipment:
             return fail("시험 송장이 없습니다. 먼저 '시험 송장 등록'을 누르세요.")
         code, name, description = EVENT[kind]
