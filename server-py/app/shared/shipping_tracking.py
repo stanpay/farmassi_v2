@@ -105,7 +105,8 @@ async def start_shipment(conn: asyncpg.Connection, shipment_id: str, *, via: str
             "update public.orders set status = 'shipping', updated_at = now() where id = $1",
             row["order_id"])
     # 처음 확인했을 때 이미 배달완료면 배송시작 알림톡은 건너뛰고 배송완료만 보낸다.
-    result = await notify_order(conn, "tracking", str(row["order_id"])) if notify else None
+    result = (await notify_order(conn, "tracking", str(row["order_id"]), shipment_id=shipment_id)
+              if notify else None)
     await conn.execute(
         """update public.shipments set started_at = now(), started_via = $2,
                   started_webhook_at = $3::timestamptz
@@ -139,7 +140,7 @@ async def deliver_shipment(conn: asyncpg.Connection, shipment_id: str, *, event_
             await conn.execute(
                 "update public.orders set status = $2 where id = $1", row["order_id"], next_status)
     # 화면에서 이미 배송완료로 바꿔 알림톡을 보냈다면 여기서는 '이미 보냈습니다'로 끝난다.
-    result = await notify_order(conn, "delivered", str(row["order_id"]))
+    result = await notify_order(conn, "delivered", str(row["order_id"]), shipment_id=shipment_id)
     await conn.execute(
         """update public.shipments set delivered_at = now(), delivered_via = $2,
                   delivered_webhook_at = $3::timestamptz,

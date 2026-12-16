@@ -203,8 +203,20 @@ async def _post(data: dict[str, Any], attempts: int = 3) -> dict[str, Any]:
 
 
 async def _already_sent(conn: asyncpg.Connection, kind: str, order_id: str | None,
-                        user_id: str | None, phone: str | None = None) -> bool:
-    """성공 발송이 이미 있으면 True. 주문 알림은 번호까지 같아야 중복으로 본다(배송 최대 2통)."""
+                        user_id: str | None, phone: str | None = None,
+                        shipment_id: str | None = None) -> bool:
+    """성공 발송이 이미 있으면 True. 주문 알림은 번호까지 같아야 중복으로 본다(배송 최대 2통).
+
+    배송시작·배송완료는 송장마다 나가므로 (종류, 송장, 번호)로 본다. 주문 단위 확인은 하지 않는다.
+    예전 기록(shipment_id 없음)은 이 확인에 걸리지 않는다 — 예전 송장은 이미 started_at·delivered_at 이
+    찍혀 있어 자동 발송 경로가 다시 부르지 않는다.
+    """
+    if kind in SHIPPING_KINDS and shipment_id:
+        row = await conn.fetchval(
+            """select 1 from public.alimtalk_logs
+                where kind = $1 and shipment_id = $2 and phone is not distinct from $3 and sent limit 1""",
+            kind, shipment_id, phone)
+        return bool(row)
     if order_id:
         if phone:
             row = await conn.fetchval(
@@ -229,9 +241,9 @@ async def _log(conn: asyncpg.Connection, **row: Any) -> None:
         await conn.execute(
             """insert into public.alimtalk_logs
                  (kind, order_id, user_id, farm_id, phone, tpl_code, sent, mid, message, response,
-                  result, fail_reason, sent_by, resend_of, order_no)
+                  result, fail_reason, sent_by, resend_of, order_no, shipment_id)
                values ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14,
-                       (select order_no from public.orders where id = $2::uuid))""",
+                       (select order_no from public.orders where id = $2::uuid), $15::uuid)""",
             row["kind"], row.get("order_id"), row.get("user_id"), row.get("farm_id"),
             row.get("phone"), row.get("tpl_code"), bool(row.get("sent")), row.get("mid"),
             # jsonb 는 커넥션 코덱이 직렬화한다(db.py). 여기서 json.dumps 하면 문자열로 두 번 감싸진다.
@@ -239,7 +251,7 @@ async def _log(conn: asyncpg.Connection, **row: Any) -> None:
             # 접수조차 안 된 건 바로 실패. 접수된 건은 결과 확인(alimtalk_results)이 채운다.
             "pending" if row.get("sent") else "failed",
             None if row.get("sent") else row.get("fail_reason"),
-            row.get("sent_by"), row.get("resend_of"))
+            row.get("sent_by"), row.get("resend_of"), row.get("shipment_id"))
     except Exception as error:  # noqa: BLE001
         print("알림톡 기록 실패", error)
 
@@ -258,6 +270,7 @@ async def send_alimtalk(
     force: bool = False,
     sent_by: str | None = None,
     resend_of: str | None = None,
+    shipment_id: str | None = None,
 ) -> dict[str, Any]:
     """알림톡 1건. 예외를 올리지 않고 {'sent': bool, ...} 를 돌려준다.
 
@@ -266,7 +279,8 @@ async def send_alimtalk(
     tpl = TEMPLATES[kind]
     code = template_code(kind)
     base = {"kind": kind, "order_id": order_id, "user_id": user_id, "farm_id": farm_id,
-            "tpl_code": code, "sent_by": sent_by, "resend_of": resend_of}
+            "tpl_code": code, "sent_by": sent_by, "resend_of": resend_of,
+            "shipment_id": shipment_id if kind in SHIPPING_KINDS else None}
     try:
         # 알리고 키를 넣기 전(운영에서 아직 켜지 않음)에는 기록도 알림도 없이 넘어간다.
         # 키 없이 실패로 기록하면 주문마다 관리자 실패 알림이 나간다.
@@ -282,7 +296,8 @@ async def send_alimtalk(
         # 같은 주문·종류를 여러 경로(입금 확인 훅, 화면, 누락 확인 루프)가 동시에 보내지 않게
         # 확인→발송→기록을 한 번에 하나만. 수동 발송(force)은 일부러 다시 보내는 것이라 잠그지 않는다.
         if not force and (order_id or user_id):
-            lock_key = f"alimtalk:{kind}:{order_id or user_id}"
+            target = shipment_id if kind in SHIPPING_KINDS and shipment_id else (order_id or user_id)
+            lock_key = f"alimtalk:{kind}:{target}"
             if conn.is_in_transaction():
                 # 서버 커넥션(db.with_admin)은 트랜잭션 안이다. 발송 기록은 커밋돼야 남에게 보이므로
                 # 잠금도 커밋까지 쥔다(xact lock). 먼저 풀면 다른 경로가 기록을 못 보고 또 보낸다
@@ -291,7 +306,7 @@ async def send_alimtalk(
             else:
                 await conn.execute("select pg_advisory_lock(hashtext($1))", lock_key)
             try:
-                if await _already_sent(conn, kind, order_id, user_id, receiver):
+                if await _already_sent(conn, kind, order_id, user_id, receiver, base["shipment_id"]):
                     return {"sent": False, "skipped": "이미 보냈습니다."}
                 return await _send(conn, tpl, code, base, kind=kind, receiver=receiver, name=name,
                                    variables=variables, sender_key=sender_key)
@@ -420,6 +435,27 @@ async def _order_context(conn: asyncpg.Connection, order_id: str) -> dict[str, A
     return {"order": dict(order), "product": product}
 
 
+def _summarize(names: list[str]) -> str:
+    if not names:
+        return ""
+    return names[0] if len(names) == 1 else f"{names[0]} 외 {len(names) - 1}건"
+
+
+async def _shipment_context(conn: asyncpg.Connection, order_id: str,
+                            shipment_id: str) -> dict[str, Any] | None:
+    """그 주문의 살아 있는 송장 1건과, 그 송장에 담긴 상품 요약."""
+    shipment = await conn.fetchrow(
+        """select id, provider, carrier_id, tracking_number from public.shipments
+            where id = $1 and order_id = $2 and status <> 'cancelled'""", shipment_id, order_id)
+    if not shipment:
+        return None
+    names = [r["product_name"] for r in await conn.fetch(
+        """select oi.product_name from public.shipment_items si
+             join public.order_items oi on oi.id = si.order_item_id
+            where si.shipment_id = $1 order by si.quantity desc, oi.product_name""", shipment_id)]
+    return {**dict(shipment), "id": str(shipment["id"]), "product": _summarize(names)}
+
+
 async def _estimated_arrival(conn: asyncpg.Connection, order: dict[str, Any]) -> str:
     today = datetime.now(KST).date()
     pauses = await conn.fetch(
@@ -444,10 +480,15 @@ ORDER_KINDS = ("order_done", "tracking", "delivered")
 
 
 async def order_payload(conn: asyncpg.Connection, kind: str, order_id: str,
-                        *, allow_missing: bool = False) -> dict[str, Any]:
+                        *, allow_missing: bool = False,
+                        shipment_id: str | None = None) -> dict[str, Any]:
     """주문 알림에 들어갈 수신자·변수. 자동 발송과 수동 발송이 같은 값을 쓴다.
 
-    allow_missing=True(수동 발송 미리 채우기)면 송장이 없어도 빈 값으로 돌려준다.
+    배송시작·배송완료는 송장 단위다: shipment_id 의 택배사·송장번호, 상품명은 그 송장에 담긴 상품.
+    송장에 담긴 상품(shipment_items)이 없으면 주문 전체 상품명으로 대신하지 않고 보내지 않는다.
+    shipment_id 가 없는 배송완료는 송장이 하나도 없는 주문(직접 배달 등)만 주문 단위로 보낸다.
+
+    allow_missing=True(수동 발송 미리 채우기)면 송장·매핑이 없어도 채울 수 있는 만큼 채워 돌려준다.
     그렇지 않으면 {'skipped': 사유} 를 돌려준다.
 
     receivers: [{phone, name, role}, ...] — 주문완료 1명, 배송시작·완료는 최대 2명.
@@ -473,6 +514,30 @@ async def order_payload(conn: asyncpg.Connection, kind: str, order_id: str,
         "상품명": ctx["product"],
         "고객명": receivers[0]["name"],
     }
+    shipment: dict[str, Any] | None = None
+    if kind in SHIPPING_KINDS:
+        if shipment_id:
+            shipment = await _shipment_context(conn, order_id, shipment_id)
+            if not shipment:
+                return {"skipped": "이 주문의 송장을 찾을 수 없습니다."}
+            if shipment["product"]:
+                variables["상품명"] = shipment["product"]
+            elif not allow_missing:
+                return {"skipped": "이 송장에 담긴 상품이 없습니다 (송장 상품 배정 필요)."}
+        elif allow_missing:
+            latest = await conn.fetchval(
+                """select id::text from public.shipments
+                    where order_id = $1 and status <> 'cancelled'
+                      and tracking_number is not null and tracking_number <> ''
+                    order by updated_at desc limit 1""", order_id)
+            shipment = await _shipment_context(conn, order_id, latest) if latest else None
+            if shipment and shipment["product"]:
+                variables["상품명"] = shipment["product"]
+        elif kind == "tracking" or await conn.fetchval(
+                "select 1 from public.shipments where order_id = $1 and status <> 'cancelled' limit 1",
+                order_id):
+            return {"skipped": "송장을 지정해야 합니다."}
+
     if kind == "order_done":
         address = " ".join(x for x in (order["address"], order.get("address_detail")) if x)
         variables |= {
@@ -481,12 +546,7 @@ async def order_payload(conn: asyncpg.Connection, kind: str, order_id: str,
             "결제금액": f"{int(order['deposit_due_amount'] or 0):,}",
         }
     elif kind == "tracking":
-        shipment = await conn.fetchrow(
-            """select provider, tracking_number from public.shipments
-                where order_id = $1 and tracking_number is not null and tracking_number <> ''
-                  and status <> 'cancelled'
-                order by updated_at desc limit 1""", order_id)
-        if not shipment and not allow_missing:
+        if shipment and not shipment["tracking_number"] and not allow_missing:
             return {"skipped": "송장번호가 없습니다."}
         variables |= {
             "택배회사명": COURIER_NAMES.get(shipment["provider"], shipment["provider"]) if shipment else "",
@@ -504,6 +564,7 @@ async def order_payload(conn: asyncpg.Connection, kind: str, order_id: str,
         "farm_id": str(order["farm_id"]),
         "farm_name": order["farm_name"],
         "user_id": str(order["customer_id"]) if order.get("customer_id") else None,
+        "shipment_id": shipment["id"] if shipment else None,
     }
 
 
@@ -519,13 +580,15 @@ async def signup_payload(conn: asyncpg.Connection, user_id: str) -> dict[str, An
             "farm_name": None, "user_id": user_id}
 
 
-async def notify_order(conn: asyncpg.Connection, kind: str, order_id: str) -> dict[str, Any]:
+async def notify_order(conn: asyncpg.Connection, kind: str, order_id: str,
+                       *, shipment_id: str | None = None) -> dict[str, Any]:
     """주문 알림톡(order_done·tracking·delivered). 예외를 올리지 않는다.
 
-    배송시작·배송완료는 receivers 전원에게 보낸다(최대 2). 한 명이라도 성공하면 sent=True.
+    배송시작·배송완료는 송장 1건(shipment_id) 단위이고 receivers 전원에게 보낸다(최대 2).
+    한 명이라도 성공하면 sent=True.
     """
     try:
-        payload = await order_payload(conn, kind, order_id)
+        payload = await order_payload(conn, kind, order_id, shipment_id=shipment_id)
         if "skipped" in payload:
             return {"sent": False, "skipped": payload["skipped"]}
         results: list[dict[str, Any]] = []
@@ -539,7 +602,7 @@ async def notify_order(conn: asyncpg.Connection, kind: str, order_id: str) -> di
                 conn, kind=kind, phone=receiver["phone"], name=receiver["name"],
                 variables=variables, sender_key=payload["sender_key"],
                 order_id=payload["order_id"], user_id=payload["user_id"],
-                farm_id=payload["farm_id"]))
+                farm_id=payload["farm_id"], shipment_id=payload.get("shipment_id")))
         sent_any = any(r.get("sent") for r in results)
         if len(results) == 1:
             return results[0]
@@ -549,13 +612,38 @@ async def notify_order(conn: asyncpg.Connection, kind: str, order_id: str) -> di
             "skipped": None if sent_any else (results[-1].get("skipped") if results else "수신 번호가 없습니다."),
         }
     except Exception as error:  # noqa: BLE001
-        print("주문 알림톡 실패", kind, order_id, error)
-        await _log_prepare_failure(conn, kind, order_id, error)
+        print("주문 알림톡 실패", kind, order_id, shipment_id, error)
+        await _log_prepare_failure(conn, kind, order_id, error, shipment_id)
         return {"sent": False, "error": str(error)}
 
 
+async def notify_order_shipments(conn: asyncpg.Connection, kind: str,
+                                 order_id: str) -> dict[str, Any]:
+    """화면에서 주문 상태를 바꿨을 때의 배송 알림: 그 주문의 살아 있는 송장마다 보낸다.
+
+    이미 보낸 송장은 send_alimtalk 의 확인이 건너뛴다. 배송시작은 송장번호가 있는 송장만.
+    송장이 하나도 없는 주문의 배송완료(직접 배달 등)는 예전처럼 주문 단위로 한 번 보낸다.
+    """
+    rows = await conn.fetch(
+        """select id::text as id from public.shipments
+            where order_id = $1 and status <> 'cancelled'
+              and ($2 <> 'tracking' or coalesce(tracking_number, '') <> '')
+            order by created_at""", order_id, kind)
+    if not rows:
+        if kind == "delivered" and not await conn.fetchval(
+                "select 1 from public.shipments where order_id = $1 and status <> 'cancelled' limit 1",
+                order_id):
+            return await notify_order(conn, kind, order_id)
+        return {"sent": False, "skipped": "송장번호가 없습니다."}
+    results = [await notify_order(conn, kind, order_id, shipment_id=r["id"]) for r in rows]
+    if len(results) == 1:
+        return results[0]
+    sent = sum(1 for r in results if r.get("sent"))
+    return {"sent": sent > 0, "results": results, "message": f"송장 {len(results)}개 중 {sent}개 발송"}
+
+
 async def _log_prepare_failure(conn: asyncpg.Connection, kind: str, order_id: str,
-                               error: Exception) -> None:
+                               error: Exception, shipment_id: str | None = None) -> None:
     """보낼 내용을 만들다 난 오류도 실패로 남긴다. 기록이 없으면 로그 화면에도 안 보이고
     관리자 알림도 안 가서 아무도 모른다 (12/11 FA20261211-3J8X).
     """
@@ -570,6 +658,7 @@ async def _log_prepare_failure(conn: asyncpg.Connection, kind: str, order_id: st
     if order:
         await _log(conn, kind=kind, order_id=order_id, user_id=order["customer_id"],
                    farm_id=order["farm_id"], tpl_code=template_code(kind), sent=False,
+                   shipment_id=shipment_id if kind in SHIPPING_KINDS else None,
                    response={"error": str(error)}, fail_reason=f"발송 준비 오류: {error}")
 
 
