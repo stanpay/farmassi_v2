@@ -43,6 +43,8 @@ function toPickable(order: OrderRow, carrierId?: string | null): RecentOrder {
     recipient_name: order.recipient_name ?? null,
     depositor_name: order.depositor_name ?? null,
     farms: { name: unwrapFarm(order.farms).name, carrier_id: carrierId },
+    order_items: order.order_items,
+    shipments: order.shipments,
   }
 }
 

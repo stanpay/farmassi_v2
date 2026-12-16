@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Input } from '../../components/ui/Field'
 import { formatDateTime } from '../../lib/format'
 import { statusLabels } from '../../lib/orderStatus'
-import type { OrderStatus } from '../../types/models'
+import type { OrderItem, OrderStatus, Shipment } from '../../types/models'
 
 export interface RecentOrder {
   id: string
@@ -14,6 +14,9 @@ export interface RecentOrder {
   depositor_name: string | null
   farm_id?: string
   farms: { name: string; carrier_id?: string | null } | null
+  /** 송장 등록에서 상품·남은 수량을 보여 주려고 (다중 송장) */
+  order_items?: OrderItem[] | null
+  shipments?: Shipment[] | null
 }
 
 /** 주문번호 고르기: 최신 주문이 드롭다운으로 뜨고, 직접 입력도 된다. */
