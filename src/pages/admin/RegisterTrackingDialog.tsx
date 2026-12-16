@@ -90,6 +90,21 @@ export function RegisterTrackingDialog({
     }
   }
 
+  // 등록하면 화면이 주문 목록을 다시 읽는다. 고른 주문도 새 것으로 바꿔야 남은 수량·기존 송장이 맞는다.
+  // 방금 등록했으면 다음 등록을 위해 '새 송장 추가'와 남은 수량으로 되돌린다.
+  useEffect(() => {
+    if (!order) return
+    const fresh = orders.find((o) => o.id === order.id)
+    if (!fresh || fresh === order) return
+    setOrder(fresh)
+    if (result) {
+      setEditId(null)
+      prefill(fresh, null)
+    }
+    // prefill·result 는 이 시점 값이면 된다. 주문 목록이 바뀔 때만 다시 본다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders])
+
   function choose(picked: RecentOrder) {
     setOrder(picked)
     setEditId(null)
