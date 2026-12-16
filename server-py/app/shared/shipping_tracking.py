@@ -2,10 +2,13 @@
 직접 등록한 송장의 배송 추적 (Delivery Tracker).
 
 관리자가 송장번호를 등록하면(register-tracking) 여기서 주기적으로 조회한다.
+한 주문에 송장이 여러 개일 수 있고, 아래는 송장마다 따로 일어난다.
 택배사 기록이 처음 뜨면(= 택배사가 접수함):
   1. 주문이 입금완료·송장 발급 완료 상태면 배송중으로 바꾼다.
-  2. 배송시작(택배번호 안내) 알림톡을 보낸다. 같은 주문에는 한 번만 간다(alimtalk_logs).
+  2. 그 송장의 배송시작(택배번호 안내) 알림톡을 보낸다.
   3. shipments.started_at 을 찍어 다시 처리하지 않는다.
+배달완료가 뜨면 그 송장의 배송완료 알림톡을 보내고 delivered_at 을 찍는다.
+주문은 살아 있는(취소 아닌) 송장이 모두 배달완료일 때만 배송완료(completed)가 된다.
 
 어떤 상태 코드가 우체국 '접수'에 해당하는지 문서에 없어서, 기록이 하나라도 생기면 접수로 본다.
 단 송장번호는 재사용된다(실제 조회에서 남의 옛 배송 기록이 나왔다). 등록 시각 기준
@@ -102,7 +105,8 @@ async def start_shipment(conn: asyncpg.Connection, shipment_id: str, *, via: str
             "update public.orders set status = 'shipping', updated_at = now() where id = $1",
             row["order_id"])
     # 처음 확인했을 때 이미 배달완료면 배송시작 알림톡은 건너뛰고 배송완료만 보낸다.
-    result = await notify_order(conn, "tracking", str(row["order_id"])) if notify else None
+    result = (await notify_order(conn, "tracking", str(row["order_id"]), shipment_id=shipment_id)
+              if notify else None)
     await conn.execute(
         """update public.shipments set started_at = now(), started_via = $2,
                   started_webhook_at = $3::timestamptz
@@ -112,19 +116,31 @@ async def start_shipment(conn: asyncpg.Connection, shipment_id: str, *, via: str
 
 async def deliver_shipment(conn: asyncpg.Connection, shipment_id: str, *, event_at: Any,
                            via: str = "poll", webhook_at: Any = None) -> dict[str, Any]:
-    """배달완료 확인된 송장 1건: 주문 배송완료 + 배송완료 알림톡 + delivered_at. 한 번만."""
+    """배달완료 확인된 송장 1건: 배송완료 알림톡 + delivered_at. 한 번만.
+
+    주문은 살아 있는 송장이 모두 배달완료일 때만 배송완료(completed)로 바꾼다. 아직 남은 송장이
+    있으면 배송중으로 둔다. 두 송장이 동시에 배달완료로 들어와도 둘 다 '남은 송장 있음'으로 보지
+    않도록 주문 행을 먼저 잠근다.
+    """
     row = await conn.fetchrow(
         """select s.order_id, o.status from public.shipments s
              join public.orders o on o.id = s.order_id
             where s.id = $1 and s.delivered_at is null
-            for update of s""", shipment_id)
+            for update of s, o""", shipment_id)
     if not row:
         return {"skipped": "이미 처리했습니다."}
     if row["status"] in ("paid", "packing", "shipping"):
-        await conn.execute(
-            "update public.orders set status = 'completed' where id = $1", row["order_id"])
+        # count(*) 는 int8 이라 이 커넥션에서는 문자열로 온다(db.py). 개수 대신 있고 없음을 묻는다.
+        others = await conn.fetchval(
+            """select exists (select 1 from public.shipments
+                where order_id = $1 and id <> $2 and status <> 'cancelled' and delivered_at is null)""",
+            row["order_id"], shipment_id)
+        next_status = "shipping" if others else "completed"
+        if next_status != row["status"]:
+            await conn.execute(
+                "update public.orders set status = $2 where id = $1", row["order_id"], next_status)
     # 화면에서 이미 배송완료로 바꿔 알림톡을 보냈다면 여기서는 '이미 보냈습니다'로 끝난다.
-    result = await notify_order(conn, "delivered", str(row["order_id"]))
+    result = await notify_order(conn, "delivered", str(row["order_id"]), shipment_id=shipment_id)
     await conn.execute(
         """update public.shipments set delivered_at = now(), delivered_via = $2,
                   delivered_webhook_at = $3::timestamptz,

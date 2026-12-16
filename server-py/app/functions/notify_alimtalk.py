@@ -5,12 +5,12 @@ RPC `notify-alimtalk` — 화면에서 상태를 바꾼 뒤 알림톡을 보낸�
 요청 값을 그대로 믿지 않는다: 주문이 실제로 그 상태인지, 부른 사람이 그 주문을
 다룰 수 있는지 서버에서 다시 본다. 회원가입은 프로필에 저장된 번호로만 보낸다.
 
-  kind=tracking   주문 상태 packing  (송장번호가 없으면 보내지 않음)
-  kind=delivered  주문 상태 completed
+  kind=tracking   주문 상태 packing  (송장번호가 있는 송장마다, 없으면 보내지 않음)
+  kind=delivered  주문 상태 completed (송장마다. 송장이 없는 주문은 주문 단위로 한 번)
   kind=order_done 주문 상태 paid 이후 (보통은 입금 확정 훅이 보낸다)
   kind=signup     본인(또는 관리자가 userId 지정)
 """
-from ..shared.alimtalk import notify_order, notify_signup
+from ..shared.alimtalk import SHIPPING_KINDS, notify_order, notify_order_shipments, notify_signup
 from ..shared.util import is_admin, is_farm_member
 from .types import FnCtx, FnResult, fail, ok
 
@@ -49,4 +49,6 @@ async def notify_alimtalk(ctx: FnCtx) -> FnResult:
     if order["status"] not in REQUIRED_STATUS[kind]:
         return ok({"sent": False, "skipped": f"주문 상태가 {order['status']} 입니다."})
 
+    if kind in SHIPPING_KINDS:
+        return ok(await notify_order_shipments(ctx.admin, kind, str(order_id)))
     return ok(await notify_order(ctx.admin, kind, str(order_id)))
