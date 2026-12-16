@@ -2,6 +2,7 @@ import type { Farm, Order, OrderItem, Shipment } from '../types/models'
 import type { OrderListModel } from '../types/orderList'
 import { formatDateTime, fullAddress } from './format'
 import { digitsOnly } from './phone'
+import { liveShipments } from './shipments'
 
 export type { OrderListModel } from '../types/orderList'
 export type FarmJoin = Pick<Farm, 'name' | 'slug'>
@@ -96,7 +97,9 @@ export function toOrderListModel(
     requestedShipDate: order.requested_ship_date,
     memo: order.request_memo,
     orderNo: order.order_no,
-    trackingNumber: order.shipments?.[0]?.tracking_number,
+    // 송장이 여럿이면 번호를 모두 적는다 (다중 송장).
+    trackingNumber:
+      liveShipments(order).map((s) => s.tracking_number).filter(Boolean).join(', ') || null,
     senderName: order.sender_name,
     senderPhone: order.sender_phone,
     senderAddress: order.sender_address

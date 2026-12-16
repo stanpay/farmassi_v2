@@ -6,7 +6,7 @@ import { ParcelExcelExport } from '../../components/shared/ParcelExcelExport'
 import { OrderItem } from '../../components/shared/OrderItem'
 import { OrderStatusSelect } from '../../components/shared/OrderStatusSelect'
 import { ShippingPausePanel } from '../../components/shared/ShippingPausePanel'
-import { TrackingLine, isLaterShipOrder, isPaidDueToday, liveShipment } from '../../components/shared/TrackingLine'
+import { TrackingLines, isLaterShipOrder, isPaidDueToday } from '../../components/shared/TrackingLine'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { DemoFeatureInquiryBanner } from '../../components/demo/DemoFeatureInquiryBanner'
@@ -25,7 +25,7 @@ import { BulkRegisterTrackingDialog } from '../admin/BulkRegisterTrackingDialog'
 import { RegisterTrackingDialog } from '../admin/RegisterTrackingDialog'
 
 const ORDER_SELECT =
-  '*, order_items(*, product:products(parcel_weight_kg, parcel_volume_cm, parcel_content_code, parcel_delivery_type)), farms(name, slug), shipments(*)'
+  '*, order_items(*, product:products(parcel_weight_kg, parcel_volume_cm, parcel_content_code, parcel_delivery_type)), farms(name, slug), shipments(*, shipment_items(order_item_id, quantity))'
 
 const SHIPMENT_STATUSES = new Set(['paid', 'packing', 'shipping'])
 
@@ -43,6 +43,8 @@ function toPickable(order: OrderRow, carrierId?: string | null): RecentOrder {
     recipient_name: order.recipient_name ?? null,
     depositor_name: order.depositor_name ?? null,
     farms: { name: unwrapFarm(order.farms).name, carrier_id: carrierId },
+    order_items: order.order_items,
+    shipments: order.shipments,
   }
 }
 
@@ -163,7 +165,7 @@ export function FarmDelivery() {
         order={{ ...toOrderListModel(order), deliveryPlan: deliveryPlan(order) }}
         extra={
           <>
-            <TrackingLine shipment={liveShipment(order)} />
+            <TrackingLines order={order} />
             <div className={`mt-3${shippingTab ? ' flex flex-wrap items-center justify-between gap-2' : ''}`}>
               <div>
                 <OrderStatusSelect

@@ -7,6 +7,7 @@ import { Select } from '../../components/ui/Field'
 import { CARRIERS, DEFAULT_CARRIER_ID } from '../../lib/carriers'
 import {
   compareDeliveryMatch,
+  liveTrackingNumbers,
   matchDeliveryStatusRows,
   parseDeliveryStatusExcel,
   type MatchCandidate,
@@ -15,6 +16,7 @@ import {
 import { invokeFunction } from '../../lib/functions'
 import type { OrderRow } from '../../lib/orders'
 import { unwrapFarm } from '../../lib/orders'
+import { remainingItems } from '../../lib/shipments'
 
 type RegisterResult = {
   orderNo: string
@@ -31,10 +33,7 @@ function scoreClass(score: number) {
 
 function candidateFromOrder(row: MatchedDeliveryRow, order: OrderRow): MatchCandidate {
   const { score, reasons, diffs } = compareDeliveryMatch(row, order)
-  const existing =
-    (order.shipments ?? [])
-      .filter((s) => s.status !== 'cancelled')
-      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0]?.tracking_number ?? null
+  const existing = liveTrackingNumbers(order)
   return {
     orderId: order.id,
     orderNo: order.order_no,
@@ -133,15 +132,30 @@ export function BulkRegisterTrackingDialog({
     setDoneCount(0)
     const failures: string[] = []
     let ok = 0
+    // 주문마다 이 창에서 방금 담은 수량. 같은 주문에 행이 둘이면 두 번째는 남은 것만 본다.
+    const packedNow = new Map<string, Map<string, number>>()
     for (let i = 0; i < selectedRows.length; i += 1) {
       const row = selectedRows[i]
       setProgress(`${i + 1}/${selectedRows.length} 등록 중…`)
+      const order = orders.find((o) => o.id === row.matchedOrderId)
+      const done = packedNow.get(row.matchedOrderId!) ?? new Map<string, number>()
+      // 미배정 잔여 수량 전부를 이 송장에 (다중 송장 기획서). 나눠 담으려면 직접 등록에서.
+      const items = (order ? remainingItems(order) : [])
+        .map((r) => ({ orderItemId: r.item.id, quantity: r.left - (done.get(r.item.id) ?? 0) }))
+        .filter((item) => item.quantity > 0)
+      if (items.length === 0) {
+        failures.push(`${row.trackingNumber}: 남은 상품이 없습니다 (이미 모든 상품이 송장에 담김)`)
+        continue
+      }
       try {
         await invokeFunction<RegisterResult>('register-tracking', {
           orderId: row.matchedOrderId,
           carrierId,
           trackingNumber: row.trackingNumber,
+          items,
         })
+        for (const item of items) done.set(item.orderItemId, (done.get(item.orderItemId) ?? 0) + item.quantity)
+        packedNow.set(row.matchedOrderId!, done)
         ok += 1
         setDoneCount(ok)
       } catch (e) {
@@ -351,7 +365,7 @@ export function BulkRegisterTrackingDialog({
                             ).map((c) => (
                               <option key={c.orderId} value={c.orderId}>
                                 {c.label} ({c.score}점)
-                                {c.existingTracking ? ' · 송장있음' : ''}
+                                {c.existingTracking.length > 0 ? ` · 송장 ${c.existingTracking.length}개` : ''}
                               </option>
                             ))}
                             {row.candidates.length > 0 &&
@@ -366,9 +380,11 @@ export function BulkRegisterTrackingDialog({
                                   )
                                 })}
                           </select>
-                          {chosen?.existingTracking && (
+                          {chosen && chosen.existingTracking.length > 0 && (
                             <p className="mt-1 text-xs text-amber-700">
-                              기존 {chosen.existingTracking} → 덮어씀
+                              {chosen.existingTracking.includes(row.trackingNumber)
+                                ? '이미 이 주문에 등록된 송장번호입니다'
+                                : `송장 추가 (기존 ${chosen.existingTracking.length}개: ${chosen.existingTracking.join(', ')})`}
                             </p>
                           )}
                         </td>

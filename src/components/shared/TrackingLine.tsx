@@ -4,8 +4,9 @@ import { formatDateTime } from '../../lib/format'
 import { formatSeconds } from '../../lib/timeFormat'
 import type { Shipment } from '../../types/models'
 import type { OrderRow } from '../../lib/orders'
+import { liveShipments, shipmentItemsLabel } from '../../lib/shipments'
 
-/** 주문의 살아 있는 송장 (취소 제외, 최근 것). */
+/** 주문의 살아 있는 송장 중 최근 것 하나. 송장이 여럿일 수 있으니 표시는 TrackingLines 를 쓴다. */
 export function liveShipment(order: OrderRow): Shipment | null {
   const list = (order.shipments ?? []).filter((s) => s.status !== 'cancelled')
   return list.sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0] ?? null
@@ -43,12 +44,42 @@ export function isPaidDueToday(
   return plan.shipDate <= shipDueBy(today)
 }
 
-/** 직접 등록한 송장의 추적 상태 한 줄. */
-export function TrackingLine({ shipment }: { shipment: Shipment | null }) {
+/** 주문의 송장 전부 (다중 송장). 송장마다 담긴 상품과 추적 상태를 한 칸씩. */
+export function TrackingLines({ order }: { order: OrderRow }) {
+  const shipments = liveShipments(order).filter((s) => s.tracking_number)
+  if (shipments.length === 0) return null
+  return (
+    <>
+      {shipments.map((shipment, index) => (
+        <TrackingLine
+          key={shipment.id}
+          shipment={shipment}
+          label={shipments.length > 1 ? `송장 ${index + 1}/${shipments.length}` : undefined}
+          items={shipmentItemsLabel(order, shipment)}
+        />
+      ))}
+    </>
+  )
+}
+
+/** 직접 등록한 송장 1건의 추적 상태. */
+export function TrackingLine({
+  shipment,
+  label,
+  items,
+}: {
+  shipment: Shipment | null
+  /** 송장이 여럿일 때 '송장 1/2' */
+  label?: string
+  /** 이 송장에 담긴 상품 요약 */
+  items?: string
+}) {
   if (!shipment?.tracking_number) return null
   const carrier = (shipment.carrier_id && CARRIER_NAME[shipment.carrier_id]) || shipment.provider
   const via = shipment.started_via === 'webhook' ? '웹훅' : shipment.started_via === 'poll' ? '조회' : '등록 직후 조회'
-  const state = shipment.started_at
+  const state = shipment.delivered_at
+    ? `배달완료 ${formatDateTime(shipment.delivered_at)} · 배송완료 알림톡 처리`
+    : shipment.started_at
     ? `접수 확인 ${formatDateTime(shipment.started_at)} (${via}) · 배송시작 알림톡 처리`
     : shipment.tracker_error
       ? `조회 오류: ${shipment.tracker_error}`
@@ -68,8 +99,10 @@ export function TrackingLine({ shipment }: { shipment: Shipment | null }) {
   return (
     <div className="mt-2 rounded-lg bg-gray-50 px-3 py-2 text-xs">
       <p className="font-medium">
+        {label && <span className="mr-1.5 text-primary">{label}</span>}
         {carrier} {shipment.tracking_number}
       </p>
+      {items && <p className="text-gray-700">담긴 상품: {items}</p>}
       {shipment.tracker_first_event_at && (
         <p className="text-muted">
           배송시작 {formatSeconds(shipment.tracker_first_event_at)}
