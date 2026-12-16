@@ -75,13 +75,4 @@ select s.id, oi.id, oi.quantity
    and not exists (select 1 from public.shipment_items si where si.order_item_id = oi.id)
 on conflict (shipment_id, order_item_id) do nothing;
 
--- 백필 2 (기획서와 다름 — 검토 요청): 이미 나간 배송시작·배송완료 알림톡 기록에 그 주문의 하나뿐인 송장을 붙인다.
--- 비워 두면 송장 단위 중복 확인이 예전 발송을 못 보고, 배송완료 같은 알림이 한 번 더 나갈 수 있다.
-update public.alimtalk_logs l
-   set shipment_id = (select s.id from public.shipments s
-                       where s.order_id = l.order_id and s.status <> 'cancelled')
- where l.shipment_id is null
-   and l.kind in ('tracking', 'delivered')
-   and l.order_id is not null
-   and (select count(*) from public.shipments s
-         where s.order_id = l.order_id and s.status <> 'cancelled') = 1;
+-- 예전 배송 알림톡 기록(shipment_id null)은 그대로 둔다 (기획서 결정).
