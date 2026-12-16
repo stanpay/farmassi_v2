@@ -231,6 +231,14 @@ export interface AppNotification {
   created_at: string
 }
 
+/** 송장에 담긴 주문 상품·수량 (다중 송장). */
+export interface ShipmentItem {
+  id?: string
+  shipment_id?: string
+  order_item_id: string
+  quantity: number
+}
+
 export interface Shipment {
   id: string
   order_id: string
@@ -262,6 +270,10 @@ export interface Shipment {
   tracker_webhook_expires_at?: string | null
   tracker_webhook_error?: string | null
   tracker_webhook_last_at?: string | null
+  /** 배달완료 처리 시각 */
+  delivered_at?: string | null
+  /** 이 송장에 담긴 주문 상품 (쿼리에서 shipment_items 를 임베드했을 때) */
+  shipment_items?: ShipmentItem[] | null
 }
 
 export interface DepositTransaction {

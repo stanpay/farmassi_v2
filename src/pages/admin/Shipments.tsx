@@ -7,7 +7,7 @@ import { FarmFilterChips } from '../../components/shared/FarmFilterChips'
 import { OrderItem } from '../../components/shared/OrderItem'
 import { OrderStatusSelect } from '../../components/shared/OrderStatusSelect'
 import { ParcelExcelExport } from '../../components/shared/ParcelExcelExport'
-import { TrackingLine, isLaterShipOrder, isPaidDueToday, liveShipment } from '../../components/shared/TrackingLine'
+import { TrackingLines, isLaterShipOrder, isPaidDueToday } from '../../components/shared/TrackingLine'
 import { mergePauseFarms, ShippingPausePanel } from '../../components/shared/ShippingPausePanel'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
@@ -24,7 +24,7 @@ import { BulkRegisterTrackingDialog } from './BulkRegisterTrackingDialog'
 import { RegisterTrackingDialog } from './RegisterTrackingDialog'
 
 const ORDER_SELECT =
-  '*, order_items(*, product:products(parcel_weight_kg, parcel_volume_cm, parcel_content_code, parcel_delivery_type)), farms(name, slug, carrier_id, phone, mobile_phone, address, address_detail, address_zonecode), shipments(*)'
+  '*, order_items(*, product:products(parcel_weight_kg, parcel_volume_cm, parcel_content_code, parcel_delivery_type)), farms(name, slug, carrier_id, phone, mobile_phone, address, address_detail, address_zonecode), shipments(*, shipment_items(order_item_id, quantity))'
 
 /** 주문에 딸려 온 농가 정보 (ORDER_SELECT). 엑셀 양식과 보내는 분 칸에 쓴다. */
 function parcelFarm(order: OrderRow): ParcelFarm {
@@ -264,7 +264,7 @@ export function AdminShipments() {
                 order={{ ...toOrderListModel(order), deliveryPlan: deliveryPlan(order) }}
                 extra={
                   <>
-                    <TrackingLine shipment={liveShipment(order)} />
+                    <TrackingLines order={order} />
                     <div className="mt-3">
                       <OrderStatusSelect orderId={order.id} status={order.status} onChanged={loadOrders} />
                     </div>
@@ -283,7 +283,7 @@ export function AdminShipments() {
                 order={{ ...toOrderListModel(order), deliveryPlan: deliveryPlan(order) }}
                 extra={
                   <>
-                    <TrackingLine shipment={liveShipment(order)} />
+                    <TrackingLines order={order} />
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <OrderStatusSelect orderId={order.id} status={order.status} onChanged={loadOrders} />
